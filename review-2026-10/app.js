@@ -7,10 +7,9 @@
   const singular = {artist:'Artist',community:'Community',event:'Event listing · date unverified',map:'Map & directory',media:'Media',organization:'Organization',resource:'Resource bank'};
   const kinds = ['artist','community','event','map','media','organization','resource'];
   const $ = id => document.getElementById(id);
-  const state = {entries:[],artwork:{},search:'',source:'',lens:'',domain:'',focus:'',kind:'',country:'',state:'',region:'',sort:'image',view:'cards',page:1,mapZoom:4,mapCenter:[39,-96]};
+  const state = {entries:[],artwork:{},search:'',source:'',lens:'',domain:'',kind:'',country:'',state:'',region:'',sort:'image',view:'cards',page:1,mapZoom:4,mapCenter:[39,-96]};
   const pageSize = 24;
   let activeMap = null;
-  let focusFromRoute = false; // election focus opened by the shortcut or a ?focus=election link
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -39,7 +38,6 @@
     if (state.lens && !(entry.lenses||[]).includes(state.lens)) return false;
     if (state.domain === '__review__' && entry.domains?.length) return false;
     if (state.domain && state.domain !== '__review__' && !(entry.domains||[]).includes(state.domain)) return false;
-    if (state.focus === 'election' && !entry.election) return false;
     if (entry.endsAt && Date.parse(entry.endsAt) <= Date.now()) return false;
     if (state.kind && entry.kind !== state.kind) return false;
     if (state.country && entry.country !== state.country) return false;
@@ -220,32 +218,23 @@
     });
     return wrap;
   }
+  function renderFocus() {
+    // Highlight section: shows every entry flagged for In focus, whatever the directory filters are.
+    const highlighted=state.entries.filter(entry=>entry.election===true&&(!entry.endsAt||Date.parse(entry.endsAt)>Date.now()));
+    $('focus-results').replaceChildren(...highlighted.map(entry=>card(entry,true)));
+    $('focus-section').hidden=!highlighted.length;
+    $('focus-count').textContent=`${highlighted.length} highlighted ${highlighted.length===1?'resource':'resources'}`;
+  }
   function renderResults() {
-    const matches=selectedEntries();
-    const focused=matches.filter(entry=>entry.election===true);
-    const items=matches.filter(entry=>entry.election!==true);
-    $('focus-results').replaceChildren(...focused.map(entry=>card(entry,true)));
-    $('focus-section').hidden=!focused.length;
-    $('focus-count').textContent=`${focused.length} matching ${focused.length===1?'resource':'resources'} · shown once here` ;
-    document.querySelector('.election-shortcut').hidden=!state.entries.some(entry=>entry.election===true);
-    $('active-context').textContent=[sourceLabels[state.source],state.lens, state.domain==='__review__'?'Unassigned / needs review':state.domain, state.focus==='election'?'Election & democracy resources':''].filter(Boolean).join(' / ');
-    $('result-count').textContent=`${matches.length} ${matches.length===1?'entry':'entries'}`;
-    $('clear').hidden=!(state.source||state.search||state.kind||state.country||state.state||state.region||state.lens||state.domain||state.focus);
+    // The directory always lists every matching entry; In focus is a separate highlight and never filters it.
+    const items=selectedEntries();
+    $('active-context').textContent=[sourceLabels[state.source],state.lens, state.domain==='__review__'?'Unassigned / needs review':state.domain].filter(Boolean).join(' / ');
+    $('result-count').textContent=`${items.length} ${items.length===1?'entry':'entries'}`;
+    $('clear').hidden=!(state.source||state.search||state.kind||state.country||state.state||state.region||state.lens||state.domain);
     if(activeMap){activeMap.remove();activeMap=null;}
     $('results').className=`results ${state.view}`;
     $('results').replaceChildren();
     $('pagination').replaceChildren();
-    if (!items.length && focused.length) {
-      const note=el('p','focus-only','All matching entries are open in In focus above. ');
-      note.append(link('Back to In focus ↑','#focus-section'));
-      if (state.focus==='election') {
-        note.append(document.createTextNode(' · '));
-        const all=link('Show the full directory','#/directory');
-        all.addEventListener('click',event=>{event.preventDefault();clearFocus();if(location.hash!=='#/directory')history.replaceState(null,'','#/directory');renderResults();$('directory').scrollIntoView({behavior:'smooth'});});
-        note.append(all);
-      }
-      $('results').append(note);return;
-    }
     if (!items.length) {
       const empty=el('div','empty');empty.append(el('h3','', 'No entries match'),el('p','', 'Try a broader search or clear the current filters.'));
       $('results').append(empty);return;
@@ -287,43 +276,27 @@
     document.title=`${entry.name} — Collective Now`;
     window.scrollTo({top:0,behavior:'instant'});
   }
-  function clearFocus() {
-    state.focus='';state.page=1;$('focus').value='';focusFromRoute=false;
-  }
   function route() {
     const params=new URLSearchParams(window.location.hash.split('?')[1]||'');
     const match=window.location.hash.match(/^#\/directory\/([^/?#]+)/);
-    if(params.get('focus')==='election'){
-      if(state.focus!=='election'){state.focus='election';state.page=1;$('focus').value='election';renderResults();}
-      focusFromRoute=true;
-    } else if(/^(#\/(directory)?)?$/.test(window.location.hash) && focusFromRoute && state.focus==='election'){
-      // Leaving the election shortcut (Directory or home link) returns to the full directory.
-      clearFocus();renderResults();
-    }
     if (match) {document.querySelector('.nav-link').textContent='Back to directory';renderDetail(decodeURIComponent(match[1]));return;}
     $('upcoming').hidden=false;$('hero').hidden=false;$('directory').hidden=false;$('detail').hidden=true;
     document.querySelector('.nav-link').textContent='Directory';
     document.title='Collective Now — Atlas review';
-    if (window.location.hash.startsWith('#/directory')) (state.focus==='election'&&!$('focus-section').hidden?$('focus-section'):$('directory')).scrollIntoView({behavior:'smooth'});
+    // Older ?focus=election links now open the In focus highlight; they no longer filter the directory.
+    if (params.get('focus')==='election'&&!$('focus-section').hidden) $('focus-section').scrollIntoView({behavior:'smooth'});
+    else if (window.location.hash.startsWith('#/directory')) $('directory').scrollIntoView({behavior:'smooth'});
   }
   function render() {
     renderCollections();renderResults();route();
   }
   function setup() {
-    for(const id of ['kind','country','state','region','sort','domain','focus','source']){
-      $(id).addEventListener('change',event=>{state[id]=event.target.value;state.page=1;if(id==='focus')focusFromRoute=false;if(location.hash.includes('?'))history.replaceState(null,'','#/directory');render();});
+    for(const id of ['kind','country','state','region','sort','domain','source']){
+      $(id).addEventListener('change',event=>{state[id]=event.target.value;state.page=1;if(location.hash.includes('?'))history.replaceState(null,'','#/directory');render();});
     }
     $('search').addEventListener('input',event=>{state.search=event.target.value;state.page=1;renderResults();});
     $('hero-search').addEventListener('submit',event=>{event.preventDefault();locationToDirectory();});
-    document.querySelector('.election-shortcut').addEventListener('click',()=>{
-      for(const id of ['search','kind','country','state','region','lens','domain','source'])state[id]='';
-      for(const id of ['search','kind','country','state','region','domain','source'])$(id).value='';
-      state.focus='election';$('focus').value='election';state.view='cards';state.page=1;
-      document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view==='cards')));
-      render();
-    });
-
-    $('clear').addEventListener('click',()=>{for(const id of ['search','kind','country','state','region','lens','domain','focus','source'])state[id]='';state.page=1;focusFromRoute=false;$('search').value='';if(location.hash.includes('?'))history.replaceState(null,'','#/directory');for(const id of ['kind','country','state','region','domain','focus','source'])$(id).value='';render();});
+    $('clear').addEventListener('click',()=>{for(const id of ['search','kind','country','state','region','lens','domain','source'])state[id]='';state.page=1;$('search').value='';if(location.hash.includes('?'))history.replaceState(null,'','#/directory');for(const id of ['kind','country','state','region','domain','source'])$(id).value='';render();});
     document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{state.view=button.dataset.view;state.page=1;document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));renderResults();}));
     window.addEventListener('hashchange',route);
   }
@@ -344,7 +317,7 @@
       populateSelect('country',state.entries.map(e=>e.country),'countries');
       populateSelect('state',state.entries.map(e=>e.state),'states');
       populateSelect('region',state.entries.map(e=>e.region),'regions');
-      render();
+      renderFocus();render();
     } catch(error) {
       $('result-count').textContent='Directory unavailable';
       $('results').replaceChildren(el('p','empty','The directory data could not be loaded. Serve this folder through a local web server or open the deployed site.'));
