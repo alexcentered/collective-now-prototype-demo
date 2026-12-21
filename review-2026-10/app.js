@@ -7,6 +7,8 @@
   const singular = {artist:'Artist',community:'Community',event:'Event listing · date unverified',map:'Map & directory',media:'Media',organization:'Organization',resource:'Resource bank'};
   const kinds = ['artist','community','event','map','media','organization','resource'];
   const $ = id => document.getElementById(id);
+  // Scope labels some sources put in the state column; never offered as states.
+  const NON_STATES = new Set(['Global','International']);
   const state = {entries:[],artwork:{},search:'',source:'',lens:'',domain:'',kind:'',country:'',state:'',region:'',sort:'image',view:'cards',page:1,mapZoom:4,mapCenter:[39,-96]};
   const pageSize = 24;
   let activeMap = null;
@@ -315,7 +317,7 @@
       populateSelect('kind',state.entries.map(e=>e.kind),'collections');
       for(const option of $('kind').options)if(option.value)option.textContent=labels[option.value]||option.value;
       populateSelect('country',state.entries.map(e=>e.country),'countries');
-      populateSelect('state',state.entries.map(e=>e.state),'states');
+      populateSelect('state',state.entries.map(e=>e.state).filter(value=>!NON_STATES.has(value)),'states');
       populateSelect('region',state.entries.map(e=>e.region),'regions');
       renderFocus();render();
     } catch(error) {
