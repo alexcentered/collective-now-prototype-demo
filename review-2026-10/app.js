@@ -10,6 +10,7 @@
   const state = {entries:[],artwork:{},search:'',source:'',lens:'',domain:'',focus:'',kind:'',country:'',state:'',region:'',sort:'image',view:'cards',page:1,mapZoom:4,mapCenter:[39,-96]};
   const pageSize = 24;
   let activeMap = null;
+  let focusFromRoute = false; // election focus opened by the shortcut or a ?focus=election link
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -236,7 +237,14 @@
     $('pagination').replaceChildren();
     if (!items.length && focused.length) {
       const note=el('p','focus-only','All matching entries are open in In focus above. ');
-      note.append(link('Back to In focus ↑','#focus-section'));$('results').append(note);return;
+      note.append(link('Back to In focus ↑','#focus-section'));
+      if (state.focus==='election') {
+        note.append(document.createTextNode(' · '));
+        const all=link('Show the full directory','#/directory');
+        all.addEventListener('click',event=>{event.preventDefault();clearFocus();if(location.hash!=='#/directory')history.replaceState(null,'','#/directory');renderResults();$('directory').scrollIntoView({behavior:'smooth'});});
+        note.append(all);
+      }
+      $('results').append(note);return;
     }
     if (!items.length) {
       const empty=el('div','empty');empty.append(el('h3','', 'No entries match'),el('p','', 'Try a broader search or clear the current filters.'));
@@ -279,10 +287,19 @@
     document.title=`${entry.name} — Collective Now`;
     window.scrollTo({top:0,behavior:'instant'});
   }
+  function clearFocus() {
+    state.focus='';state.page=1;$('focus').value='';focusFromRoute=false;
+  }
   function route() {
     const params=new URLSearchParams(window.location.hash.split('?')[1]||'');
-    if(params.get('focus')==='election' && state.focus!=='election'){state.focus='election';state.page=1;$('focus').value='election';renderResults();}
     const match=window.location.hash.match(/^#\/directory\/([^/?#]+)/);
+    if(params.get('focus')==='election'){
+      if(state.focus!=='election'){state.focus='election';state.page=1;$('focus').value='election';renderResults();}
+      focusFromRoute=true;
+    } else if(/^(#\/(directory)?)?$/.test(window.location.hash) && focusFromRoute && state.focus==='election'){
+      // Leaving the election shortcut (Directory or home link) returns to the full directory.
+      clearFocus();renderResults();
+    }
     if (match) {document.querySelector('.nav-link').textContent='Back to directory';renderDetail(decodeURIComponent(match[1]));return;}
     $('upcoming').hidden=false;$('hero').hidden=false;$('directory').hidden=false;$('detail').hidden=true;
     document.querySelector('.nav-link').textContent='Directory';
@@ -294,7 +311,7 @@
   }
   function setup() {
     for(const id of ['kind','country','state','region','sort','domain','focus','source']){
-      $(id).addEventListener('change',event=>{state[id]=event.target.value;state.page=1;if(location.hash.includes('?'))history.replaceState(null,'','#/directory');render();});
+      $(id).addEventListener('change',event=>{state[id]=event.target.value;state.page=1;if(id==='focus')focusFromRoute=false;if(location.hash.includes('?'))history.replaceState(null,'','#/directory');render();});
     }
     $('search').addEventListener('input',event=>{state.search=event.target.value;state.page=1;renderResults();});
     $('hero-search').addEventListener('submit',event=>{event.preventDefault();locationToDirectory();});
@@ -306,7 +323,7 @@
       render();
     });
 
-    $('clear').addEventListener('click',()=>{for(const id of ['search','kind','country','state','region','lens','domain','focus','source'])state[id]='';state.page=1;$('search').value='';if(location.hash.includes('?'))history.replaceState(null,'','#/directory');for(const id of ['kind','country','state','region','domain','focus','source'])$(id).value='';render();});
+    $('clear').addEventListener('click',()=>{for(const id of ['search','kind','country','state','region','lens','domain','focus','source'])state[id]='';state.page=1;focusFromRoute=false;$('search').value='';if(location.hash.includes('?'))history.replaceState(null,'','#/directory');for(const id of ['kind','country','state','region','domain','focus','source'])$(id).value='';render();});
     document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{state.view=button.dataset.view;state.page=1;document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));renderResults();}));
     window.addEventListener('hashchange',route);
   }
