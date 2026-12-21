@@ -27,9 +27,9 @@ The original root files, assets and vendored map library are unchanged from `073
 | `vendor/leaflet/` | Bundled Leaflet 1.9.4 JavaScript and CSS |
 | Root `index.html`, `app.js`, `entries.json` | Preserved original public website |
 
-The app is plain HTML/CSS/JavaScript, with no bundler or framework. `boot()` fetches JSON and the shared artwork manifest, then sets up filters. `matches()` applies all active filters; `renderResults()` separates existing `election: true` records into expanded In focus cards and removes them from the lower results, so they appear once. Empty focus sections hide. Filtering still applies to focus resources. The list reuses card markup; the map uses source coordinates and links to profiles.
+The app is plain HTML/CSS/JavaScript, with no bundler or framework. `boot()` fetches JSON and the shared artwork manifest, then sets up filters. `matches()` applies all active filters; `renderFocus()` shows every `election: true` record as an expanded card in the In focus highlight band inside the hero; it ignores search and filters, so it never narrows anything. `renderResults()` lists every matching entry, highlighted ones included, so the directory always shows the full set (670 with no filters). The former Focus filter menu was removed: the Data source menu's "Reviewed election resources" option already selects the same records when someone wants that filter. The list reuses card markup; the map uses source coordinates and links to profiles.
 
-Routes: `#/` (home), `#/directory` (directory), `#/directory/<slug>` (profile), `#/directory?focus=election` (focus shortcut). Most filter state is in memory and is not serialized in the URL. The election shortcut clears conflicting filters. Map tiles come from OpenStreetMap; preserve attribution. Multiple records sharing coordinates cluster, then fan out at higher zoom; positions are approximate and must not be presented as precise addresses.
+Routes: `#/` (home), `#/directory` (directory), `#/directory/<slug>` (profile), `#/directory?focus=election` (older In focus links; now scrolls to the In focus highlight and applies no filter). Most filter state is in memory and is not serialized in the URL. Map tiles come from OpenStreetMap; preserve attribution. Multiple records sharing coordinates cluster, then fan out at higher zoom; positions are approximate and must not be presented as precise addresses.
 
 ## Data and taxonomy
 
@@ -81,7 +81,7 @@ Browser smoke checks:
 
 1. Test 390px mobile, 768px tablet, 1280–1440px desktop and a wide desktop window; look for overflow and wrapping after resizing.
 2. Confirm exact hero copy, all three credited focus images, readable fallback when an image fails, SVG arrows and visible keyboard focus.
-3. Search, select a broad lens/domain/source, clear filters, and open the election shortcut with conflicting filters active. Focus resources should appear once and disappear when excluded.
+3. Search, select a broad lens/domain/source, clear filters, and open an older `#/directory?focus=election` link. In focus should always show its three highlighted resources, and the directory should show every matching entry (670 with no filters), including the highlighted ones.
 4. Switch cards/list/map, paginate, open a profile, return, and follow source/resource links. Confirm map attribution and approximate-position messaging.
 5. Confirm removed display labels do not return, while category names, source credits and metadata/export fields remain.
 

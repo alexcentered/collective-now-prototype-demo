@@ -21,3 +21,6 @@
 /* Keep the view controls on a second line when a narrow window cannot fit both. */
 .section-heading{flex-wrap:wrap}.section-heading>div:first-child{min-width:0}.view-switch{flex-shrink:0}
 @media(max-width:700px){.lenses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.lens{min-width:0;width:100%;gap:8px;padding:12px 10px;font-size:clamp(13px,3.8vw,16px)}.lens>span{min-width:0;overflow-wrap:anywhere}.lens b{flex-shrink:0}}
+/* In focus is a highlight (hero feature) band, not a filter: it sits in the hero and the directory below keeps every entry. */
+.focus-section{margin:40px 0 44px;padding:26px;border:1px solid #607254;border-radius:14px;background:linear-gradient(180deg,rgba(217,229,186,.09),rgba(217,229,186,.02))}.focus-heading{align-items:flex-end;margin-bottom:10px}.focus-heading h2{font-size:clamp(26px,3.2vw,38px);margin-top:12px}.focus-label{display:inline-block;padding:6px 10px;border-radius:6px;background:#d9e5ba;color:#19251b;font:11px var(--mono);letter-spacing:.06em}.focus-heading p{white-space:nowrap}.focus-lead{max-width:760px;margin:0 0 22px;color:var(--muted);font-size:15px;line-height:1.6}
+@media(max-width:700px){.focus-section{padding:18px;margin-block:30px 36px}.focus-heading p{white-space:normal}.focus-lead{font-size:14px}}

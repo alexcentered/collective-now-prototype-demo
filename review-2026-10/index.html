@@ -10,8 +10,8 @@
   <link rel="stylesheet" href="../styles.css">
   <link rel="stylesheet" href="../match.css?v=mobile-20261016">
   <script defer src="../vendor/leaflet/leaflet.js"></script>
-  <script defer src="./app.js?v=focus-reset-20261221"></script>
-  <link rel="stylesheet" href="./review.css?v=label-cleanup-20261031">
+  <script defer src="./app.js?v=focus-highlight-20261221"></script>
+  <link rel="stylesheet" href="./review.css?v=focus-highlight-20261221">
 </head>
 <body>
   <div class="shell">
@@ -26,9 +26,12 @@
         <p class="eyebrow">A LIVING DIRECTORY FOR COLLECTIVE ACTION</p>
         <h1>Find the people and projects building what comes next.</h1>
         <p class="hero-lead">Explore organizations, resources, events, and networks working across movements, methods, and places.</p>
-        <a class="election-shortcut" href="#/directory?focus=election"><span>IN FOCUS</span> Election readiness &amp; community resilience <b aria-hidden="true"><svg class="direction-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12 12 4M4 4h8v8"/></svg></b></a>
         <section id="focus-section" class="focus-section" aria-labelledby="focus-title" hidden>
-          <div class="focus-heading"><h2 id="focus-title">In focus</h2><p id="focus-count" aria-live="polite"></p></div>
+          <div class="focus-heading">
+            <div><span class="focus-label">IN FOCUS</span><h2 id="focus-title">Election readiness &amp; community resilience</h2></div>
+            <p id="focus-count"></p>
+          </div>
+          <p class="focus-lead">Highlighted resources, chosen for this moment. They also stay in the full directory below.</p>
           <div id="focus-results" class="focus-results"></div>
         </section>
         <div id="lenses" class="lenses" aria-label="Broad lenses"></div>
@@ -53,7 +56,6 @@
           <aside class="filters" aria-label="Directory filters">
             <label>DETAILED DOMAIN<select id="domain"><option value="">All 13 domains</option></select></label>
             <label>DATA SOURCE<select id="source"><option value="">All sources</option><option value="master-spreadsheet">Master organization list</option><option value="airtable-directory">Airtable Social Justice Directory</option><option value="existing-directory">Existing public directory</option><option value="election-curation">Reviewed election resources</option></select></label>
-            <label>FOCUS<select id="focus"><option value="">All public entries</option><option value="election">Election &amp; democracy resources</option></select></label>
             <label>COLLECTION <select id="kind"><option value="">All collections</option></select></label>
             <label>COUNTRY <select id="country"><option value="">All countries</option></select></label>
             <label>STATE <select id="state"><option value="">All states</option></select></label>
