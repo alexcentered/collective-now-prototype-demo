@@ -20,6 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 REVIEW = ROOT / 'review-2026-10'
 ORIGINAL = '0732e2b22ec448ca8b24a8e244a8478faf857fb5'
 LIVE = 'https://alexcentered.github.io/collective-now-prototype-demo/'
+# The only approved change to the original snapshot: Region filter listed before State.
+STATE_FILTER = '            <label>STATE <select id="state"><option value="">All states</option></select></label>\n'
+REGION_FILTER = '            <label>REGION <select id="region"><option value="">All regions</option></select></label>\n'
 KINDS = {'artist', 'community', 'event', 'map', 'media', 'organization', 'resource'}
 SOURCES = {'existing-directory', 'master-spreadsheet', 'airtable-directory', 'election-curation'}
 LENSES = {'Environmental', 'Political', 'Social', 'Economic', 'Well-being'}
@@ -108,11 +111,15 @@ def main():
     require(all(path.is_file() for path in assets), 'Missing local artwork')
     baseline_files = git('ls-tree', '-r', '--name-only', ORIGINAL).splitlines()
     require(baseline_files, 'Missing original baseline; use a full-history Git clone')
-    diff = git('diff', '--name-only', ORIGINAL, '--', *baseline_files)
+    diff = git('diff', '--name-only', ORIGINAL, '--', *(f for f in baseline_files if f != 'index.html'))
     require(not diff, 'Original snapshot changed: ' + diff)
+    expected_index = git('show', ORIGINAL + ':index.html').replace(
+        STATE_FILTER + REGION_FILTER, REGION_FILTER + STATE_FILTER)
+    require((ROOT / 'index.html').read_text().strip() == expected_index,
+            'Original index.html differs beyond the approved Region/State filter order')
     print('PASS: {} review entries, {} CSV rows, {} focused resources; public schema/URLs, taxonomy and local artwork'.format(
         len(entries), len(rows) - 1, sum(e.get('election') is True for e in entries)))
-    print('PASS: {} original entries; {} original files unchanged from {}'.format(len(original), len(baseline_files), ORIGINAL[:7]))
+    print('PASS: {} original entries; {} original files match {} (approved filter order in index.html)'.format(len(original), len(baseline_files), ORIGINAL[:7]))
     if args.live:
         review_files = ['index.html', 'app.js', 'review.css', 'entries.json', 'directory-review.csv',
                         'media/community-logos.webp', 'media/election-risk-map.webp', 'media/federal-interference.webp']
