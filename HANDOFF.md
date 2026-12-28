@@ -5,7 +5,8 @@
 Audit date: November 3, 2026. At audit, remote `main` and the latest successful GitHub Pages build both pointed to **`6bbcafb80bbddb44b63750b360c7a9ae501c360a`** (visible category/provenance label cleanup). Pages build `1330230593` completed October 31, 2026 at 16:39:11 UTC. These handoff notes document that audited site release; adding them does not change site behavior.
 
 - Repository: https://github.com/alexcentered/collective-now-prototype-demo
-- Current review: https://alexcentered.github.io/collective-now-prototype-demo/review-2026-10/
+- December atlas: https://alexcentered.github.io/collective-now-prototype-demo/atlas-2026-12/
+- October review: https://alexcentered.github.io/collective-now-prototype-demo/review-2026-10/
 - Original website: https://alexcentered.github.io/collective-now-prototype-demo/
 - Pinned current code: https://github.com/alexcentered/collective-now-prototype-demo/tree/6bbcafb80bbddb44b63750b360c7a9ae501c360a
 - Pre-review original code: https://github.com/alexcentered/collective-now-prototype-demo/tree/0732e2b22ec448ca8b24a8e244a8478faf857fb5
@@ -26,6 +27,7 @@ The original root files, assets and vendored map library are unchanged from `073
 | `styles.css`, `match.css` | Shared base styling; changing these also changes the original website |
 | `vendor/leaflet/` | Bundled Leaflet 1.9.4 JavaScript and CSS |
 | Root `index.html`, `app.js`, `entries.json` | Preserved original public website |
+| `atlas-2026-12/` | December atlas: 698 entries, self-contained static app, public data only |
 
 The app is plain HTML/CSS/JavaScript, with no bundler or framework. `boot()` fetches JSON and the shared artwork manifest, then sets up filters. `matches()` applies all active filters; `renderFocus()` shows every `election: true` record as an expanded card in the In focus highlight band inside the hero; it ignores search and filters, so it never narrows anything. `renderResults()` lists every matching entry, highlighted ones included, so the directory always shows the full set (670 with no filters). The former Focus filter menu was removed: the Data source menu's "Reviewed election resources" option already selects the same records when someone wants that filter. The list reuses card markup; the map uses source coordinates and links to profiles. In the review, `NON_STATES` keeps the scope labels "Global" and "International" out of the State menu; the source records are unchanged.
 
@@ -94,7 +96,7 @@ Pages currently uses the legacy **`main` branch / repository root** source. An a
 - Do not infer publication permission from a shared document or a fetchable URL. Respect explicit nonpublic and for-web flags. When permission is unclear, omit the field/row and ask the owner through the private workflow.
 - Deduplicate by verified identity, preserve provenance, and quarantine conflicting descriptions. Some source matches/cells were unresolved in the earlier release; do not assume historical issues are resolved because a name is present.
 - Work on a branch and review changes to public JSON/CSV independently of visual changes. Keep a private audit of source-to-public transformations. Refresh data and CSV together; re-run validation and have the owner review ambiguous mappings.
-- Protect the root snapshot. Scope routine work to `review-2026-10/`; shared stylesheet/assets changes affect both versions and require an explicit plan.
+- Protect the root snapshot and the October review. The December atlas lives in `atlas-2026-12/` and does not replace earlier versions. Shared stylesheet or asset changes still affect the original site and the October review, and require an explicit plan.
 
 ## Known gaps and rights considerations
 

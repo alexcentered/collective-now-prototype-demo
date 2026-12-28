@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="description" content="Collective Now atlas: find organizations, people, resources, and gatherings.">
+  <title>Collective Now — Atlas</title>
+  <link rel="stylesheet" href="./vendor/leaflet.css">
+  <link rel="stylesheet" href="./styles.css">
+  <script>
+    (function () {
+      var saved = localStorage.getItem('cn-theme');
+      var theme = saved || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+  <script defer src="./vendor/leaflet.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to directory</a>
+  <div class="shell">
+    <header class="top">
+      <a class="brand" href="#/">
+        <span class="mark" aria-hidden="true">CN</span>
+        <span>Collective Now</span>
+      </a>
+      <nav aria-label="Atlas">
+        <a href="#/directory">Directory</a>
+        <a href="#/saved">Saved</a>
+        <a href="#/guide">Guide</a>
+        <a href="#/architecture">Architecture</a>
+      </nav>
+      <button type="button" id="theme" class="theme" aria-pressed="false">Light</button>
+    </header>
+
+    <main id="main">
+      <section class="hero" id="hero">
+        <p class="kicker">Atlas · December 2026 · 698 public entries</p>
+        <h1>Find the people and projects building what comes next.</h1>
+        <p class="lead">A community resource atlas. Search by name, place, role, or need. Entries with images are listed first, newest first within that.</p>
+        <form id="search-form" class="search" role="search">
+          <label for="q">Search the atlas</label>
+          <div class="search-row">
+            <input id="q" type="search" placeholder="Mutual aid, healing, Chicago, food…" autocomplete="off">
+            <button type="submit">Search</button>
+          </div>
+        </form>
+        <div id="lenses" class="lenses" aria-label="Broad lenses"></div>
+        <p class="note">Categories are provisional and can overlap. <a href="./directory.csv" download>Download the CSV</a> · <a href="../review-2026-10/">October review</a> · <a href="../">Original directory</a></p>
+      </section>
+
+      <section id="focus" class="focus" hidden>
+        <div class="section-head">
+          <div>
+            <p class="kicker">In focus</p>
+            <h2>Election readiness and community resilience</h2>
+          </div>
+          <p id="focus-count"></p>
+        </div>
+        <p class="note">Highlighted resources stay in the full directory.</p>
+        <div id="focus-list" class="focus-list"></div>
+      </section>
+
+      <section id="upcoming" class="upcoming" hidden>
+        <p class="kicker">Coming up</p>
+        <h2>Dated gatherings still ahead</h2>
+        <div id="upcoming-list"></div>
+      </section>
+
+      <section id="directory" class="directory" aria-labelledby="dir-title">
+        <div class="section-head">
+          <div>
+            <p class="kicker">Directory</p>
+            <h2 id="dir-title">All entries</h2>
+            <p id="count" class="count" aria-live="polite"></p>
+          </div>
+          <div class="views" role="group" aria-label="View">
+            <button type="button" data-view="cards" aria-pressed="true">Cards</button>
+            <button type="button" data-view="list" aria-pressed="false">List</button>
+            <button type="button" data-view="map" aria-pressed="false">Map</button>
+          </div>
+        </div>
+        <div class="layout">
+          <aside class="filters" aria-label="Filters">
+            <label>Domain
+              <select id="domain"><option value="">All domains</option></select>
+            </label>
+            <label>Source
+              <select id="source"><option value="">All sources</option></select>
+            </label>
+            <label>Collection
+              <select id="kind"><option value="">All collections</option></select>
+            </label>
+            <label>Country
+              <select id="country"><option value="">All countries</option></select>
+            </label>
+            <label>Region
+              <select id="region"><option value="">All regions</option></select>
+            </label>
+            <label>State
+              <select id="state"><option value="">All states</option></select>
+            </label>
+            <label>Sort
+              <select id="sort">
+                <option value="atlas">Images first, then newest</option>
+                <option value="newest">Newest</option>
+                <option value="az">Name A–Z</option>
+                <option value="near">Nearest</option>
+              </select>
+            </label>
+            <label class="check"><input id="images-only" type="checkbox"> Images only</label>
+            <label class="check"><input id="mapped-only" type="checkbox"> On the map only</label>
+            <button type="button" id="near" class="ghost">Use my location</button>
+            <p id="near-status" class="fine" role="status"></p>
+            <button type="button" id="clear" class="ghost" hidden>Clear filters</button>
+          </aside>
+          <div>
+            <div id="chips" class="chips" aria-live="polite"></div>
+            <div id="results" class="results cards"></div>
+            <div id="pager" class="pager"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="detail" class="detail" hidden></section>
+      <section id="saved" class="panel" hidden>
+        <p class="kicker">Saved on this device</p>
+        <h2>Your saved entries</h2>
+        <p class="note">Saved entries stay in this browser. Nothing is uploaded.</p>
+        <div id="saved-list" class="results cards"></div>
+      </section>
+      <section id="guide" class="panel prose" hidden>
+        <p class="kicker">How to use this atlas</p>
+        <h2>Find a resource, then open the source.</h2>
+        <p>Search looks across names, summaries, places, tags, roles, and categories. A broad lens narrows the directory without hiding the rest of the atlas until you choose it.</p>
+        <p>Cards, list, and map show the same filtered set. Map positions are approximate city-level points, not street addresses. Entries that share a point cluster until you zoom in.</p>
+        <p>Save an entry to keep it on this device. Use my location sorts mapped entries by distance; the location is used in the browser and is not stored.</p>
+        <p>Always confirm hours, eligibility, and current details with the organization. This is a curated public snapshot, not a live emergency service.</p>
+      </section>
+      <section id="architecture" class="panel prose" hidden>
+        <p class="kicker">Future direction</p>
+        <h2>Built so later sharing can be added cleanly.</h2>
+        <p>This version is a public atlas. The data model already separates public directory fields from anything private, and treats each record as an entity that can later be an organization or a person with several roles.</p>
+        <p>The full plan is in <a href="./ARCHITECTURE.md">ARCHITECTURE.md</a>. No personal data, private notes, or submitter identities are stored in this repository.</p>
+        <ul>
+          <li>Entities can be organizations, people, resources, or events.</li>
+          <li>Roles and offerings are lists, so one person can match wellness, healthcare, and healing searches.</li>
+          <li>Coordinates and precision are separate, ready for nearby search.</li>
+          <li>Visibility is public here; private records would live outside this static site.</li>
+          <li>Dated events can carry start and end times for an alert or gathering feed.</li>
+        </ul>
+      </section>
+    </main>
+    <footer>
+      <span>Collective Now atlas</span>
+      <span>Public resources only · Categories need review</span>
+    </footer>
+  </div>
+</body>
+</html>
