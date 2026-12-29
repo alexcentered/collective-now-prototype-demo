@@ -12,6 +12,10 @@ The GitHub Pages site serves `main` from the repository root.
 | `/versions/` | Versions index page + `versions.json` catalog |
 | `/atlas-2026-12/`, `/review-2026-10/` | Compatibility redirects + download shims |
 
+## Working latest vs frozen
+
+The repository root (`/`) and `data/` are the **working latest**. They may move ahead of the newest frozen folder under `versions/` (for example after adding Social Good Fund entries to reach 798 before the next freeze). Do not edit published `versions/<id>/` folders to catch up — cut a new release instead.
+
 ## Cut a new release
 
 1. Update public records in `data/` (and the root app if UI changes are needed).

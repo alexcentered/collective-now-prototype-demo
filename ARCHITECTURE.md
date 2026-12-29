@@ -23,14 +23,17 @@ Public records use `schemaVersion: 2`.
 | `visibility` | `public` in this snapshot |
 | `locationPrecision` | `city` or `unknown` |
 | `updatedAt` / `addedAt` | Recency values for sorting |
+| `fiscalSponsor` | Optional public sponsor label. `Social Good Fund` marks fiscally sponsored projects; shown as a small monochrome **SGF** badge (not a logo) and available as a filter/search term |
 
-Internal spreadsheet row IDs are not published.
+Internal spreadsheet row IDs, atlas-fit scores, fit reasons, image scrape URLs, and image notes are not published.
 
 ## Search and synonyms
 
 `synonyms.json` expands related role queries. Searching `wellness coach`, `healthcare`, `reiki`, or `healing` can surface the same person or offering set when those roles exist on the record.
 
 Roles and offerings are stored separately from the original tags so semantic search can grow without erasing provenance.
+
+Fiscal sponsorship is searchable (`Social Good Fund`, `SGF`, `fiscally sponsored`) and filterable via **Fiscally sponsored by Social Good Fund**. Cards, list rows, and detail pages show a subtle monochrome SGF mark when `fiscalSponsor` is set.
 
 ## Relationships and local hubs
 

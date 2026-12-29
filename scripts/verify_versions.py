@@ -49,14 +49,21 @@ def main() -> None:
     require((ROOT / "index.html").is_file(), "root latest index missing")
     require((ROOT / "entries.json").is_file(), "root entries.json missing")
     require((ROOT / "data" / "entries.json").is_file(), "data/entries.json master missing")
-    root_count = len(json.loads(read(ROOT / "entries.json")))
-    data_count = len(json.loads(read(ROOT / "data" / "entries.json")))
+    root_entries = json.loads(read(ROOT / "entries.json"))
+    data_entries = json.loads(read(ROOT / "data" / "entries.json"))
+    root_count = len(root_entries)
+    data_count = len(data_entries)
     require(root_count == data_count, "root entries.json out of sync with data/entries.json")
+    require(root_entries == data_entries, "root entries.json bytes/content must match data/entries.json")
     latest_item = next(item for item in items if item["id"] == latest)
-    require(root_count == latest_item["entries"], "root entry count does not match latest catalog entry")
+    # Root working latest may advance ahead of the newest frozen release until the next freeze.
+    require(root_count >= latest_item["entries"],
+            "root entry count must be at least the latest frozen catalog count")
+    require("fiscalSponsor" in root_entries[0], "working latest missing fiscalSponsor field")
     root_html = read(ROOT / "index.html")
     require("version-banner" not in root_html, "root latest must not show frozen banner")
     require('href="./versions/"' in root_html, "root missing Versions link")
+    require("sgf-only" in root_html, "root missing Social Good Fund filter")
 
     # Compatibility redirects for old public paths.
     redirects = {
@@ -92,7 +99,10 @@ def main() -> None:
     versions_html = read(VERSIONS / "index.html")
     require(not re.search(r"#38f|#0075ff|dodgerblue|cornflowerblue", versions_html, re.I), "blue found in versions page")
 
-    print(f"PASS: {len(items)} frozen versions, latest={latest}, root/data={root_count}, redirects ok")
+    print(
+        f"PASS: {len(items)} frozen versions, latest_frozen={latest} "
+        f"({latest_item['entries']}), root/data={root_count}, redirects ok"
+    )
 
 
 if __name__ == "__main__":
