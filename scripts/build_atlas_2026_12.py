@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Build the atlas-2026-12 public snapshot from review-2026-10 plus the December submissions.
 
-The submissions CSV is read from a path outside the repository. Only public fields are written.
+The submissions CSV is read from a path passed as a CLI argument (or a local default).
+Only public fields are written. Internal spreadsheet row IDs are never published.
 """
+import argparse
 import csv
 import json
 import re
@@ -11,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REVIEW = ROOT / "review-2026-10" / "entries.json"
 OUT = ROOT / "atlas-2026-12"
-CSV_IN = Path(__file__).resolve().parents[1] / "atlas-new-entries-public.csv"
+DEFAULT_CSV = Path("/tmp/atlas-new-entries-public.csv")
 
 # City-level coordinates, matching the precision already used in the review snapshot.
 PLACES = {
@@ -41,9 +43,9 @@ NEW = {
     "672": {
         "slug": "no-ice-philly",
         "summary": "A Philadelphia volunteer group organizing public actions and community response against ICE. Its listed public page is the group's Instagram account.",
-        "image": None,
-        "imageKind": "",
-        "note": "No official logo or share image could be confirmed from a public page that loaded without a login wall.",
+        "image": "media/new/no-ice-philly.webp",
+        "imageKind": "image",
+        "note": "Public banner image from the group Linktree page.",
     },
     "673": {
         "slug": "the-point-is-to-change-the-world",
@@ -69,7 +71,8 @@ NEW = {
         "summary": "A hub for the community organizing movement in Europe, linking about 25 civil society organizations and groups in 14 countries.",
         "image": "media/new/european-community-organizing-network.webp",
         "imageKind": "logo",
-        "country": "Europe",
+        "country": "",
+        "region": "Europe",
     },
     "680": {
         "slug": "columbus-in-mutual-aid",
@@ -179,7 +182,7 @@ NEW = {
         "slug": "convergence-magazine",
         "summary": "A magazine for organizers and activists, publishing articles, videos, and podcasts on movement strategy and grassroots practice.",
         "image": "media/new/convergence-magazine.webp",
-        "imageKind": "image",
+        "imageKind": "logo",
     },
     "697": {
         "slug": "better-future",
@@ -219,37 +222,48 @@ def split_list(value):
     return [part.strip() for part in re.split(r"[;]", value or "") if part.strip()]
 
 
+ORG_ARTIST_NAMES = {
+    "Art.Coop", "Englewood Arts Collective", "Just Seeds Artist Cooperative",
+}
+
+
 def entity_type(kind, name):
+    if name in ORG_ARTIST_NAMES:
+        return "organization"
     if kind == "artist" or name in {"Michael Mezz (Michael Mezzatesta)", "Pattie Gonia"}:
         return "person"
     if kind == "event":
         return "event"
-    if kind in {"resource", "map", "media"}:
+    if kind == "community":
+        return "community"
+    if kind == "media":
+        return "media"
+    if kind in {"resource", "map"}:
         return "resource"
     return "organization"
 
 
-def roles_for(kind, topics, domains):
+def roles_for(kind, name, topics, domains):
+    et = entity_type(kind, name)
     roles = []
-    if kind == "artist":
-        roles.append("artist")
-    if kind == "media":
+    if et == "person":
+        roles.append("person")
+        if any("coach" in t.casefold() or "healing" in t.casefold() for t in topics + domains):
+            roles.extend(["wellness coach", "healing"])
+        if any("story" in t.casefold() or "media" in t.casefold() for t in topics + domains):
+            roles.append("storyteller")
+    elif et == "media":
         roles.append("publisher")
-    if kind == "map":
-        roles.append("directory")
-    if kind == "event":
+    elif et == "event":
         roles.append("gathering")
-    if kind == "community":
+    elif et == "community":
         roles.append("community")
-    if kind == "organization":
-        roles.append("organization")
-    if kind == "resource":
+    elif et == "resource":
         roles.append("resource")
-    for topic in topics:
-        roles.append(topic)
-    for domain in domains:
-        roles.append(domain)
-    # Preserve order, drop duplicates.
+    else:
+        roles.append("organization")
+        if kind == "artist":
+            roles.append("artist cooperative")
     seen = set()
     out = []
     for role in roles:
@@ -260,50 +274,148 @@ def roles_for(kind, topics, domains):
     return out
 
 
+def offerings_for(topics, domains):
+    seen = set()
+    out = []
+    for item in list(topics or []) + list(domains or []):
+        key = item.casefold()
+        if key not in seen:
+            seen.add(key)
+            out.append(item)
+    return out
+
+
+def schema_fields(entry):
+    """Attach forward-compatible public schema fields without inventing private data."""
+    text = " ".join([
+        entry.get("name") or "", entry.get("summary") or "",
+        " ".join(entry.get("topics") or []), " ".join(entry.get("domains") or []),
+    ]).casefold()
+    hubs = {
+        "library": "library", "bookstore": "bookstore", "farm": "farm",
+        "pantry": "pantry", "clinic": "clinic", "community center": "community center",
+        "mutual aid": "mutual aid hub",
+    }
+    hub = None
+    for needle, label in hubs.items():
+        if needle in text:
+            hub = label
+            break
+    emergency = []
+    for tag in ("shelter", "clinic", "warming", "generator", "mutual aid", "rapid response", "disaster"):
+        if tag in text:
+            emergency.append(tag)
+    return {
+        "schemaVersion": 2,
+        "updatedAt": entry.get("updatedAt") or entry.get("addedAt"),
+        "postalCode": entry.get("postalCode"),
+        "serviceArea": entry.get("serviceArea") or [],
+        "coverageZips": entry.get("coverageZips") or [],
+        "emergencyCapabilities": entry.get("emergencyCapabilities") or emergency,
+        "disasterCategories": entry.get("disasterCategories") or list(emergency),
+        "locationCode": entry.get("locationCode"),
+        "alertScope": entry.get("alertScope"),
+        "status": entry.get("status") or ("past" if entry.get("endsAt") else "listed"),
+        "hubType": entry.get("hubType") or hub,
+        "relationships": entry.get("relationships") or [],
+    }
+
+
+def write_directory_csv(entries):
+    field_map = [
+        ("Slug", "slug"), ("Name", "name"), ("Collection", "kind"), ("Summary", "summary"),
+        ("Website URL", "websiteUrl"), ("City", "city"), ("State", "state"), ("Region", "region"),
+        ("Country", "country"), ("Neighborhood", "neighborhood"), ("Topics", "topics"),
+        ("Image URL", "imageUrl"), ("Image Kind", "imageKind"), ("Image", "image"),
+        ("Latitude", "latitude"), ("Longitude", "longitude"), ("Domains", "domains"),
+        ("Lenses", "lenses"), ("Category Status", "categoryStatus"), ("Sources", "sources"),
+        ("Publisher", "publisher"), ("Note", "note"), ("Verified", "verified"),
+        ("Election", "election"), ("Summary Attribution", "summaryAttribution"),
+        ("Starts At", "startsAt"), ("Ends At", "endsAt"), ("Added At", "addedAt"),
+        ("Updated At", "updatedAt"), ("Source Label", "sourceLabel"), ("Entity Type", "entityType"),
+        ("Roles", "roles"), ("Offerings", "offerings"), ("Visibility", "visibility"),
+        ("Location Precision", "locationPrecision"), ("Schema Version", "schemaVersion"),
+        ("Postal Code", "postalCode"), ("Service Area", "serviceArea"), ("Coverage Zips", "coverageZips"),
+        ("Emergency Capabilities", "emergencyCapabilities"), ("Disaster Categories", "disasterCategories"),
+        ("Location Code", "locationCode"), ("Alert Scope", "alertScope"), ("Status", "status"),
+        ("Hub Type", "hubType"), ("Relationships", "relationships"),
+    ]
+    with (OUT / "directory.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=[col for col, _ in field_map])
+        writer.writeheader()
+        for entry in entries:
+            row = {}
+            for col, key in field_map:
+                value = entry.get(key)
+                if isinstance(value, list):
+                    if key == "relationships":
+                        value = json.dumps(value, ensure_ascii=False)
+                    else:
+                        value = "; ".join(str(item) for item in value)
+                elif value is None:
+                    value = ""
+                elif isinstance(value, bool):
+                    value = "true" if value else "false"
+                else:
+                    value = str(value)
+                row[col] = value
+            writer.writerow(row)
+
+
 def main():
+    parser = argparse.ArgumentParser(description="Build atlas-2026-12 public snapshot")
+    parser.add_argument(
+        "csv_path",
+        nargs="?",
+        default=str(DEFAULT_CSV),
+        help="Path to the December submissions CSV (outside the public repo)",
+    )
+    args = parser.parse_args()
+    csv_in = Path(args.csv_path)
+    if not csv_in.is_file():
+        raise SystemExit(f"submissions CSV not found: {csv_in}")
+
     review = json.loads(REVIEW.read_text())
     original_slugs = {entry["slug"] for entry in json.loads((ROOT / "entries.json").read_text())}
     manifest = json.loads((ROOT / "assets" / "manifest.json").read_text())
     entries = []
     for entry in review:
         item = dict(entry)
+        item.pop("sheetRowId", None)
         item["addedAt"] = "2026-10-15" if entry["slug"] in original_slugs else "2026-10-31"
         item["entityType"] = entity_type(entry["kind"], entry["name"])
-        item["roles"] = roles_for(entry["kind"], entry.get("topics") or [], entry.get("domains") or [])
-        item["offerings"] = list(entry.get("topics") or [])
+        item["roles"] = roles_for(entry["kind"], entry["name"], entry.get("topics") or [], entry.get("domains") or [])
+        item["offerings"] = offerings_for(entry.get("topics") or [], entry.get("domains") or [])
         item["visibility"] = "public"
         item["locationPrecision"] = "city" if entry.get("latitude") is not None else "unknown"
         local = manifest.get(entry["slug"])
-        if local:
-            item["image"] = "media/art/" + Path(local).name
-        elif entry.get("imageUrl"):
-            item["image"] = None
-        else:
-            item["image"] = None
+        item["image"] = ("media/art/" + Path(local).name) if local else item.get("image")
+        item.update(schema_fields(item))
         entries.append(item)
 
-    with CSV_IN.open(newline="", encoding="utf-8-sig") as handle:
+    with csv_in.open(newline="", encoding="utf-8-sig") as handle:
         rows = list(csv.DictReader(handle))
     if len(rows) != 28:
         raise SystemExit(f"expected 28 submissions, found {len(rows)}")
 
     existing_slugs = {entry["slug"] for entry in entries}
-    csv_rows = []
     for row in rows:
         spec = NEW[row["Sheet Row ID"]]
         if spec["slug"] in existing_slugs:
             raise SystemExit("duplicate slug " + spec["slug"])
         city = row["City"].strip()
         state = row["State"].strip()
-        country = spec.get("country") or row["Country"].strip()
+        country = spec["country"] if "country" in spec else row["Country"].strip()
         lat = lon = None
-        region = ""
+        region = spec.get("region") or ""
         precision = "unknown"
         if (city, state) in PLACES:
-            lat, lon, region = PLACES[(city, state)]
+            lat, lon, place_region = PLACES[(city, state)]
+            region = region or place_region
             precision = "city"
         elif (city, "") in PLACES:
-            lat, lon, region = PLACES[(city, "")]
+            lat, lon, place_region = PLACES[(city, "")]
+            region = region or place_region
             precision = "city"
         topics = split_list(row["Original tags"])
         domains = split_list(row["AI Suggested — Detailed Taxonomy (13)"])
@@ -331,10 +443,9 @@ def main():
             "sources": ["community-submissions"],
             "sourceLabel": row["Sources"].strip(),
             "addedAt": row["Added date"].strip(),
-            "sheetRowId": row["Sheet Row ID"].strip(),
             "entityType": entity_type(row["Collection"].strip(), row["Name"].strip()),
-            "roles": roles_for(row["Collection"].strip(), topics, domains),
-            "offerings": topics,
+            "roles": roles_for(row["Collection"].strip(), row["Name"].strip(), topics, domains),
+            "offerings": offerings_for(topics, domains),
             "visibility": "public",
             "locationPrecision": precision,
             "summaryAttribution": "Written from the entry's public page",
@@ -347,53 +458,15 @@ def main():
             item["startsAt"] = spec["startsAt"]
         if spec.get("endsAt"):
             item["endsAt"] = spec["endsAt"]
+        item.update(schema_fields(item))
         entries.append(item)
-        csv_rows.append(row)
 
     if len(entries) != 698:
         raise SystemExit(f"expected 698 entries, found {len(entries)}")
     OUT.mkdir(exist_ok=True)
     (OUT / "entries.json").write_text(json.dumps(entries, ensure_ascii=False, indent=2) + "\n")
-
-    headers = [
-        "Name", "Collection", "Website", "City", "State", "Country", "Original tags",
-        "AI Suggested — Detailed Taxonomy (13)", "AI Suggested — Broad Taxonomy (5)",
-        "Category review status", "Sources", "Added date", "Sheet Row ID", "Slug",
-    ]
-    source_labels = {
-        "existing-directory": "Existing public directory",
-        "master-spreadsheet": "Master organization list",
-        "airtable-directory": "Airtable Social Justice Directory",
-        "election-curation": "Reviewed election resources",
-        "community-submissions": "Community submissions (Dec 2026)",
-    }
-    with (OUT / "directory.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(headers)
-        by_slug = {entry["slug"]: entry for entry in entries}
-        # Keep review order, then the 28 new rows in submission order.
-        for entry in entries:
-            if entry["slug"] in {NEW[r["Sheet Row ID"]]["slug"] for r in rows}:
-                continue
-            writer.writerow([
-                entry["name"], entry["kind"], entry.get("websiteUrl") or "", entry.get("city") or "",
-                entry.get("state") or "", entry.get("country") or "",
-                "; ".join(entry.get("topics") or []),
-                "; ".join(entry.get("domains") or []) or "Needs review",
-                "; ".join(entry.get("lenses") or []) or "Needs review",
-                entry.get("categoryStatus") or "",
-                "; ".join(source_labels[s] for s in entry.get("sources") or []),
-                entry["addedAt"], "", entry["slug"],
-            ])
-        for row in rows:
-            spec = NEW[row["Sheet Row ID"]]
-            writer.writerow([
-                row["Name"], row["Collection"], row["Website"], row["City"], row["State"], row["Country"],
-                row["Original tags"], row["AI Suggested — Detailed Taxonomy (13)"],
-                row["AI Suggested — Broad Taxonomy (5)"], row["Category review status"], row["Sources"],
-                row["Added date"], row["Sheet Row ID"], spec["slug"],
-            ])
-    print(f"wrote {len(entries)} entries")
+    write_directory_csv(entries)
+    print(f"wrote {len(entries)} entries (schemaVersion 2, no sheetRowId)")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Collective Now directory prototype
 
-Static, public-data directory with two preserved entry points:
+Static, public-data directory with three preserved entry points:
 
 | Version | Live URL | Files |
 | --- | --- | --- |
