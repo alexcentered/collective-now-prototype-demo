@@ -5,6 +5,10 @@
     artist: 'Artist', community: 'Community', event: 'Event', map: 'Map',
     media: 'Media', organization: 'Organization', resource: 'Resource'
   };
+  const ENTITY = {
+    organization: 'Organization', person: 'Person', resource: 'Resource',
+    media: 'Media', community: 'Community', event: 'Event'
+  };
   const SOURCES = {
     'existing-directory': 'Existing public directory',
     'master-spreadsheet': 'Master organization list',
@@ -22,27 +26,32 @@
   ];
   const LENSES = ['Environmental', 'Political', 'Social', 'Economic', 'Well-being'];
   const NON_STATES = new Set(['Global', 'International']);
+  const NON_COUNTRIES = new Set(['Global', 'Europe', 'International']);
+  const VALID_VIEWS = new Set(['cards', 'list', 'map']);
+  const VALID_SORTS = new Set(['atlas', 'newest', 'az', 'near']);
   const PAGE = 24;
-  const FOCUS = {
-    'federal-interference-guide': { file: 'media/federal-interference.webp', alt: 'Guide header with Brennan Center and Protect Democracy logos.', credit: 'Document header · Brennan Center & Protect Democracy' },
-    'community-resilience': { file: 'media/community-logos.webp', alt: 'Protect Democracy and Over Zero publisher logos.', credit: 'Publisher logos · Protect Democracy & Over Zero' },
-    'election-risk-map': { file: 'media/election-risk-map.webp', alt: 'Voting Rights Lab 2026 Election Risk Heat Map preview.', credit: 'Official preview · Voting Rights Lab' }
-  };
 
   const $ = (id) => document.getElementById(id);
   const state = {
-    entries: [], q: '', lens: '', domain: '', source: '', kind: '', country: '',
-    region: '', state: '', sort: 'atlas', imagesOnly: false, mappedOnly: false,
-    view: 'cards', page: 1, savedOnly: false
+    entries: [], synonyms: {}, q: '', lens: '', domain: '', source: '', kind: '',
+    country: '', region: '', state: '', sort: 'atlas', imagesOnly: false,
+    mappedOnly: false, hubsOnly: false, rapid: false, view: 'cards', page: 1,
+    savedOnly: false, directoryQuery: ''
   };
   let map = null;
   let here = null;
+  let bySlug = new Map();
 
   const saved = () => {
     try { return new Set(JSON.parse(localStorage.getItem('cn-saved') || '[]')); }
     catch { return new Set(); }
   };
   const writeSaved = (set) => localStorage.setItem('cn-saved', JSON.stringify([...set]));
+  const categoryOverrides = () => {
+    try { return JSON.parse(localStorage.getItem('cn-category-review') || '{}'); }
+    catch { return {}; }
+  };
+  const writeCategoryOverrides = (obj) => localStorage.setItem('cn-category-review', JSON.stringify(obj));
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -56,20 +65,57 @@
   function imageSrc(entry) {
     return entry.image || entry.imageUrl || '';
   }
+  function isLogo(entry) {
+    return entry.imageKind === 'logo' || (entry.image && !entry.imageKind);
+  }
   function place(entry) {
     return [entry.city, entry.state, entry.country].filter(Boolean).join(', ');
+  }
+  function sortName(name) {
+    return String(name || '').replace(/^[^A-Za-z0-9]+/, '').trim() || String(name || '');
+  }
+  function reviewStatus(entry) {
+    const override = categoryOverrides()[entry.slug];
+    if (override) return override;
+    if (!(entry.domains || []).length) return 'needs-review';
+    if ((entry.categoryStatus || '').toLowerCase().includes('review')) return 'suggested';
+    return 'assigned';
+  }
+  function expandQuery(q) {
+    const words = q.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const phrases = [q.trim().toLocaleLowerCase(), ...words];
+    const terms = new Set(words);
+    phrases.forEach((phrase) => {
+      const mapped = state.synonyms[phrase];
+      if (mapped) mapped.forEach((item) => terms.add(String(item).toLocaleLowerCase()));
+    });
+    // also expand multi-word keys contained in the query
+    Object.entries(state.synonyms).forEach(([key, values]) => {
+      if (q.toLocaleLowerCase().includes(key)) values.forEach((item) => terms.add(String(item).toLocaleLowerCase()));
+    });
+    return [...terms];
   }
   function haystack(entry) {
     return [
       entry.name, entry.summary, entry.city, entry.state, entry.region, entry.country,
-      entry.neighborhood, entry.publisher, ...(entry.topics || []), ...(entry.domains || []),
-      ...(entry.lenses || []), ...(entry.roles || []), ...(entry.offerings || [])
+      entry.neighborhood, entry.publisher, entry.hubType, ...(entry.topics || []),
+      ...(entry.domains || []), ...(entry.lenses || []), ...(entry.roles || []),
+      ...(entry.offerings || []), ...(entry.emergencyCapabilities || [])
     ].join(' ').toLocaleLowerCase();
   }
   function matches(entry) {
     if (state.savedOnly && !saved().has(entry.slug)) return false;
+    if (entry.endsAt && Date.parse(entry.endsAt) <= Date.now() && state.sort !== 'newest') {
+      // past events stay findable by search/newest, but leave default atlas unless searching
+    }
     if (state.lens && !(entry.lenses || []).includes(state.lens)) return false;
-    if (state.domain && !(entry.domains || []).includes(state.domain)) return false;
+    if (state.domain === '__review__') {
+      const status = reviewStatus(entry);
+      const unassigned = !(entry.domains || []).length;
+      if (!(unassigned || status === 'needs-review')) return false;
+    }
+    if (state.domain && state.domain !== '__review__' && !(entry.domains || []).includes(state.domain)) return false;
     if (state.source && !(entry.sources || []).includes(state.source)) return false;
     if (state.kind && entry.kind !== state.kind) return false;
     if (state.country && entry.country !== state.country) return false;
@@ -77,9 +123,21 @@
     if (state.state && entry.state !== state.state) return false;
     if (state.imagesOnly && !hasImage(entry)) return false;
     if (state.mappedOnly && !(Number.isFinite(entry.latitude) && Number.isFinite(entry.longitude))) return false;
-    const q = state.q.trim().toLocaleLowerCase();
+    if (state.hubsOnly && !entry.hubType) return false;
+    if (state.rapid && !(entry.emergencyCapabilities || []).length && !/mutual aid|rapid response|shelter|clinic|warming|generator|disaster/i.test(haystack(entry))) {
+      return false;
+    }
+    const q = state.q.trim();
     if (!q) return true;
-    return q.split(/\s+/).every((word) => haystack(entry).includes(word));
+    const text = haystack(entry);
+    const terms = expandQuery(q);
+    // Prefer synonym-aware match: all original words OR any expanded concept hit for multi-word role queries
+    const original = q.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    if (original.every((word) => text.includes(word))) return true;
+    return terms.some((term) => term.length > 2 && text.includes(term));
+  }
+  function isPastEvent(entry) {
+    return Boolean(entry.endsAt && Date.parse(entry.endsAt) <= Date.now());
   }
   function distanceKm(entry) {
     if (!here || !Number.isFinite(entry.latitude)) return Infinity;
@@ -92,18 +150,25 @@
   function selected() {
     const items = state.entries.filter(matches);
     items.sort((a, b) => {
-      if (state.sort === 'az') return a.name.localeCompare(b.name);
-      if (state.sort === 'newest') return b.addedAt.localeCompare(a.addedAt) || a.name.localeCompare(b.name);
-      if (state.sort === 'near') return distanceKm(a) - distanceKm(b) || a.name.localeCompare(b.name);
+      if (state.sort === 'az') return sortName(a.name).localeCompare(sortName(b.name));
+      if (state.sort === 'newest') return b.addedAt.localeCompare(a.addedAt) || sortName(a.name).localeCompare(sortName(b.name));
+      if (state.sort === 'near') {
+        if (!here) return sortName(a.name).localeCompare(sortName(b.name));
+        return distanceKm(a) - distanceKm(b) || sortName(a.name).localeCompare(sortName(b.name));
+      }
+      const pastDelta = Number(isPastEvent(a)) - Number(isPastEvent(b));
+      if (pastDelta) return pastDelta;
       const imageDelta = Number(hasImage(b)) - Number(hasImage(a));
       if (imageDelta) return imageDelta;
-      return b.addedAt.localeCompare(a.addedAt) || a.name.localeCompare(b.name);
+      return b.addedAt.localeCompare(a.addedAt) || sortName(a.name).localeCompare(sortName(b.name));
     });
     return items;
   }
 
   function art(entry) {
-    const box = el('div', 'art');
+    const logo = isLogo(entry) || (entry.imageKind === 'logo');
+    const photo = entry.imageKind === 'image';
+    const box = el('div', 'art' + (logo ? ' logo-plate' : '') + (photo ? ' photo' : ''));
     const fallback = el('span', 'fallback', entry.name.split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase());
     box.append(fallback);
     const src = imageSrc(entry);
@@ -124,33 +189,52 @@
     const node = el('article', 'card');
     node.append(art(entry));
     const body = el('div', 'body');
-    body.append(el('p', 'kind', KINDS[entry.kind] || entry.kind));
+    const kindLabel = ENTITY[entry.entityType] || KINDS[entry.kind] || entry.kind;
+    body.append(el('p', 'kind', kindLabel + (isPastEvent(entry) ? ' · Past' : '')));
     const h = el('h3');
     const a = el('a', '', entry.name);
-    a.href = '#/directory/' + encodeURIComponent(entry.slug);
+    a.href = '#/directory/' + encodeURIComponent(entry.slug) + (state.directoryQuery ? '?' + state.directoryQuery : '');
     h.append(a);
     body.append(h);
     if (entry.summary) body.append(el('p', 'summary', entry.summary));
     const loc = place(entry);
     if (loc) body.append(el('p', 'meta', loc));
-    if (state.sort === 'near' && Number.isFinite(distanceKm(entry)) && distanceKm(entry) !== Infinity) {
+    if (entry.hubType) body.append(el('p', 'meta', 'Local hub · ' + entry.hubType));
+    if ((entry.domains || []).length) {
+      const tags = el('div', 'tags');
+      entry.domains.slice(0, 2).forEach((domain) => tags.append(el('span', 'tag', domain)));
+      body.append(tags);
+    } else {
+      body.append(el('p', 'meta', 'Categories need review'));
+    }
+    if (state.sort === 'near' && here && Number.isFinite(distanceKm(entry)) && distanceKm(entry) !== Infinity) {
       body.append(el('p', 'meta', Math.round(distanceKm(entry)) + ' km away · approximate'));
     }
     const actions = el('div', 'card-actions');
-    const save = el('button', 'ghost', saved().has(entry.slug) ? 'Saved' : 'Save');
+    const isSaved = saved().has(entry.slug);
+    const save = el('button', 'ghost', isSaved ? 'Saved' : 'Save');
     save.type = 'button';
-    save.setAttribute('aria-pressed', String(saved().has(entry.slug)));
-    save.addEventListener('click', () => {
-      const set = saved();
-      if (set.has(entry.slug)) set.delete(entry.slug); else set.add(entry.slug);
-      writeSaved(set);
-      save.textContent = set.has(entry.slug) ? 'Saved' : 'Save';
-      save.setAttribute('aria-pressed', String(set.has(entry.slug)));
-    });
+    save.setAttribute('aria-pressed', String(isSaved));
+    save.setAttribute('aria-label', (isSaved ? 'Remove ' : 'Save ') + entry.name + (isSaved ? ' from saved' : ''));
+    save.addEventListener('click', () => toggleSave(entry.slug, save));
     actions.append(save);
     body.append(actions);
     node.append(body);
     return node;
+  }
+
+  function toggleSave(slug, button) {
+    const set = saved();
+    if (set.has(slug)) set.delete(slug); else set.add(slug);
+    writeSaved(set);
+    if (button) {
+      const on = set.has(slug);
+      button.textContent = on ? 'Saved' : 'Save';
+      button.setAttribute('aria-pressed', String(on));
+      const entry = bySlug.get(slug);
+      if (entry) button.setAttribute('aria-label', (on ? 'Remove ' : 'Save ') + entry.name + (on ? ' from saved' : ''));
+    }
+    if (state.savedOnly) renderSaved();
   }
 
   function fillSelect(id, values) {
@@ -193,12 +277,15 @@
     };
     if (state.q) add('Search: ' + state.q, () => { state.q = ''; $('q').value = ''; });
     if (state.lens) add(state.lens, () => { state.lens = ''; });
-    if (state.domain) add(state.domain, () => { state.domain = ''; $('domain').value = ''; });
+    if (state.domain === '__review__') add('Unassigned / needs review', () => { state.domain = ''; $('domain').value = ''; });
+    else if (state.domain) add(state.domain, () => { state.domain = ''; $('domain').value = ''; });
     if (state.source) add(SOURCES[state.source] || state.source, () => { state.source = ''; $('source').value = ''; });
     if (state.kind) add(KINDS[state.kind] || state.kind, () => { state.kind = ''; $('kind').value = ''; });
     if (state.country) add(state.country, () => { state.country = ''; $('country').value = ''; });
     if (state.region) add(state.region, () => { state.region = ''; $('region').value = ''; });
     if (state.state) add(state.state, () => { state.state = ''; $('state').value = ''; });
+    if (state.rapid) add('Rapid response', () => { state.rapid = false; $('rapid').checked = false; document.body.classList.remove('rapid'); });
+    if (state.hubsOnly) add('Local hubs', () => { state.hubsOnly = false; $('hubs-only').checked = false; });
     $('chips').replaceChildren(...chips);
     $('clear').hidden = chips.length === 0 && !state.imagesOnly && !state.mappedOnly;
   }
@@ -206,41 +293,79 @@
   function renderMap(items) {
     const geo = items.filter((e) => Number.isFinite(e.latitude) && Number.isFinite(e.longitude));
     const wrap = el('div', 'map-wrap');
-    const note = el('p', 'fine', geo.length + ' of ' + items.length + ' matching entries have approximate coordinates. Positions are city-level, not street addresses.');
+    const tools = el('div', 'map-tools');
+    const chicago = el('button', 'ghost', 'Zoom to Chicago');
+    chicago.type = 'button';
+    tools.append(chicago, el('span', 'fine', geo.length + ' of ' + items.length + ' matching entries have approximate coordinates'));
     const canvas = el('div', 'map');
     canvas.setAttribute('role', 'region');
     canvas.setAttribute('aria-label', 'Map of matching entries');
-    wrap.append(note, canvas);
+    const note = el('p', 'map-key', 'At higher zoom, entries that share a city-level point fan out for selection. Local hubs use outlined markers. Positions are approximate, not street addresses.');
+    wrap.append(tools, canvas, note);
     requestAnimationFrame(() => {
       if (!canvas.isConnected || !window.L) return;
-      map = L.map(canvas, { minZoom: 2 }).setView([39, -96], 4);
+      map = L.map(canvas, { minZoom: 2, maxZoom: 17 }).setView([39, -96], 4);
+      if (map.attributionControl) map.attributionControl.setPrefix('Leaflet');
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 18,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
       }).addTo(map);
+      const markers = L.layerGroup().addTo(map);
       const groups = new Map();
       geo.forEach((entry) => {
-        const key = entry.latitude.toFixed(4) + ',' + entry.longitude.toFixed(4);
+        const key = entry.latitude.toFixed(5) + ',' + entry.longitude.toFixed(5);
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(entry);
       });
-      groups.forEach((entries) => {
-        const icon = L.divIcon({
-          className: 'marker' + (entries.length > 1 ? ' cluster' : ''),
-          html: '<span>' + (entries.length > 1 ? entries.length : '') + '</span>',
-          iconSize: [entries.length > 1 ? 28 : 14, entries.length > 1 ? 28 : 14]
-        });
-        const marker = L.marker([entries[0].latitude, entries[0].longitude], { icon, title: entries.length > 1 ? entries.length + ' entries' : entries[0].name });
-        const box = el('div');
-        entries.slice(0, 8).forEach((entry) => {
-          const link = el('a', '', entry.name);
-          link.href = '#/directory/' + encodeURIComponent(entry.slug);
-          box.append(link, el('br'));
-        });
-        if (entries.length > 8) box.append(el('span', '', '+' + (entries.length - 8) + ' more'));
-        marker.bindPopup(box);
-        marker.addTo(map);
+      const icon = (count, hub, approx) => L.divIcon({
+        className: 'marker' + (count > 1 ? ' cluster' : '') + (hub ? ' hub' : '') + (approx ? ' approx' : ''),
+        html: '<span>' + (count > 1 ? count : (hub ? 'H' : '')) + '</span>',
+        iconSize: [count > 1 ? 30 : 16, count > 1 ? 30 : 16]
       });
+      function popup(entry, precision) {
+        const box = el('div');
+        box.append(el('strong', '', entry.name));
+        const loc = place(entry); if (loc) box.append(el('p', '', loc));
+        if (entry.hubType) box.append(el('p', '', 'Local hub · ' + entry.hubType));
+        box.append(el('small', '', precision));
+        const link = el('a', '', 'View profile');
+        link.href = '#/directory/' + encodeURIComponent(entry.slug);
+        box.append(el('br'), link);
+        return box;
+      }
+      function draw() {
+        markers.clearLayers();
+        groups.forEach((entries) => {
+          const anchor = L.latLng(entries[0].latitude, entries[0].longitude);
+          if (entries.length > 1 && map.getZoom() < 11) {
+            L.marker(anchor, { icon: icon(entries.length, false, false), title: entries.length + ' entries share this source coordinate' })
+              .on('click', () => map.setView(anchor, Math.max(12, map.getZoom() + 2)))
+              .addTo(markers);
+            return;
+          }
+          entries.forEach((entry, index) => {
+            let shown = anchor;
+            if (entries.length > 1) {
+              const radians = index * 2.399963229728653;
+              const radius = 18 * Math.sqrt(index + 1);
+              const origin = map.latLngToLayerPoint(anchor);
+              const offset = L.point(origin.x + Math.cos(radians) * radius, origin.y + Math.sin(radians) * radius);
+              shown = map.layerPointToLatLng(offset);
+              L.polyline([anchor, shown], { color: '#c8c8c8', weight: 1, opacity: 0.8, dashArray: '3,4', interactive: false }).addTo(markers);
+            }
+            const precision = entries.length > 1
+              ? 'Approximate display position · recorded coordinate shared with other entries'
+              : 'Source coordinate · precision unverified';
+            L.marker(shown, {
+              icon: icon(1, Boolean(entry.hubType), entries.length > 1),
+              title: entry.name
+            }).bindPopup(popup(entry, precision), { maxWidth: 280 }).addTo(markers);
+          });
+        });
+      }
+      draw();
+      map.on('zoomend', draw);
+      chicago.addEventListener('click', () => map.setView([41.87556, -87.62442], 12));
       map.invalidateSize();
     });
     return wrap;
@@ -250,7 +375,7 @@
     if (map) { map.remove(); map = null; }
     const items = selected();
     $('count').textContent = items.length + (items.length === 1 ? ' entry' : ' entries');
-    $('results').className = 'results ' + state.view;
+    $('results').className = 'results ' + (state.view === 'map' ? 'view-map' : state.view);
     $('results').replaceChildren();
     $('pager').replaceChildren();
     renderChips();
@@ -278,35 +403,6 @@
     }
   }
 
-  function renderFocus() {
-    const items = state.entries.filter((e) => e.election === true);
-    $('focus').hidden = !items.length;
-    $('focus-count').textContent = items.length + ' highlighted resources';
-    $('focus-list').replaceChildren(...items.map((entry) => {
-      const node = el('article', 'focus-card');
-      const preview = FOCUS[entry.slug];
-      if (preview) {
-        const img = el('img');
-        img.src = preview.file;
-        img.alt = preview.alt;
-        node.append(img);
-      }
-      const body = el('div', 'body');
-      body.append(el('p', 'kind', 'Public resource'));
-      const h = el('h3');
-      const a = el('a', '', entry.name);
-      a.href = '#/directory/' + encodeURIComponent(entry.slug);
-      h.append(a);
-      body.append(h);
-      if (entry.summary) body.append(el('p', 'summary', entry.summary));
-      if (entry.publisher) body.append(el('p', 'meta', entry.publisher));
-      if (preview) body.append(el('p', 'fine', preview.credit));
-      if (entry.note) body.append(el('p', 'fine', entry.note));
-      node.append(body);
-      return node;
-    }));
-  }
-
   function renderUpcoming() {
     const now = Date.now();
     const items = state.entries.filter((e) => e.startsAt && Date.parse(e.endsAt || e.startsAt) >= now)
@@ -321,32 +417,80 @@
     }));
   }
 
+  function relatedScore(base, other) {
+    let score = 0;
+    if (base.city && other.city === base.city && base.state === other.state) score += 5;
+    const domains = new Set(base.domains || []);
+    (other.domains || []).forEach((d) => { if (domains.has(d)) score += 2; });
+    const roles = new Set((base.roles || []).map((r) => String(r).toLocaleLowerCase()));
+    (other.roles || []).forEach((r) => { if (roles.has(String(r).toLocaleLowerCase())) score += 2; });
+    const topics = new Set((base.topics || []).map((t) => String(t).toLocaleLowerCase()));
+    (other.topics || []).forEach((t) => { if (topics.has(String(t).toLocaleLowerCase())) score += 1; });
+    if (hasImage(other)) score += 0.2;
+    return score;
+  }
+
   function related(entry) {
-    return state.entries.filter((other) => other.slug !== entry.slug && (
-      (entry.city && other.city === entry.city) ||
-      (entry.domains || []).some((d) => (other.domains || []).includes(d))
-    )).sort((a, b) => Number(hasImage(b)) - Number(hasImage(a)) || b.addedAt.localeCompare(a.addedAt)).slice(0, 4);
+    return state.entries
+      .filter((other) => other.slug !== entry.slug)
+      .map((other) => ({ other, score: relatedScore(entry, other) }))
+      .filter((row) => row.score >= 2)
+      .sort((a, b) => b.score - a.score || b.other.addedAt.localeCompare(a.other.addedAt))
+      .slice(0, 4)
+      .map((row) => row.other);
+  }
+
+  function renderConnections(entry) {
+    const section = el('section', 'connections');
+    section.append(el('h2', '', 'Connections'));
+    section.append(el('p', 'note', 'Only links supported by public data. Shared city or topics are labeled as inferred. Partnerships are never invented.'));
+    const rels = entry.relationships || [];
+    if (!rels.length) {
+      section.append(el('p', 'fine', 'No inferred connections yet for this entry.'));
+    } else {
+      rels.forEach((rel) => {
+        const block = el('div', 'rel-block');
+        block.append(el('p', 'rel-label', rel.label));
+        const grid = el('div', 'results cards');
+        (rel.slugs || []).map((slug) => bySlug.get(slug)).filter(Boolean).slice(0, 4).forEach((item) => grid.append(card(item)));
+        block.append(grid);
+        section.append(block);
+      });
+    }
+    const scored = related(entry);
+    if (scored.length) {
+      const block = el('div', 'rel-block');
+      block.append(el('p', 'rel-label', 'Inferred · related by place or topics'));
+      const grid = el('div', 'results cards');
+      scored.forEach((item) => grid.append(card(item)));
+      block.append(grid);
+      section.append(block);
+    }
+    return section;
   }
 
   function renderDetail(slug) {
-    const entry = state.entries.find((e) => e.slug === slug);
+    const entry = bySlug.get(slug);
     show('detail');
     $('detail').replaceChildren();
     const back = el('a', '', 'Back to directory');
-    back.href = '#/directory';
+    back.href = '#/directory' + (state.directoryQuery ? '?' + state.directoryQuery : '');
     $('detail').append(back);
     if (!entry) {
       $('detail').append(el('h1', '', 'Entry not found'));
+      document.title = 'Entry not found — Collective Now';
+      $('detail').focus();
       return;
     }
     const head = el('div', 'detail-head');
     const text = el('div');
-    text.append(el('p', 'kicker', (KINDS[entry.kind] || entry.kind) + (entry.entityType ? ' · ' + entry.entityType : '')));
+    const kindLabel = ENTITY[entry.entityType] || KINDS[entry.kind] || entry.kind;
+    text.append(el('p', 'kicker', kindLabel + (isPastEvent(entry) ? ' · Past event' : '')));
     text.append(el('h1', '', entry.name));
     head.append(text);
     const src = imageSrc(entry);
     if (src) {
-      const img = el('img', 'detail-art');
+      const img = el('img', 'detail-art' + (entry.imageKind === 'image' ? ' photo' : ''));
       img.src = src;
       img.alt = entry.name;
       img.referrerPolicy = 'no-referrer';
@@ -358,56 +502,98 @@
     if (entry.summaryAttribution) $('detail').append(el('p', 'fine', entry.summaryAttribution));
     if (entry.publisher) $('detail').append(el('p', '', entry.publisher));
     if (entry.note) $('detail').append(el('p', 'note', entry.note));
-    const meta = el('p', 'meta', [place(entry), entry.addedAt ? 'Added ' + entry.addedAt : ''].filter(Boolean).join(' · '));
-    $('detail').append(meta);
-    if (entry.domains && entry.domains.length) $('detail').append(el('p', '', entry.domains.join(' · ')));
-    if (entry.roles && entry.roles.length) {
-      $('detail').append(el('p', 'kicker', 'Roles and offerings'));
-      const chips = el('div', 'chips');
-      entry.roles.forEach((role) => chips.append(el('span', 'chip', role)));
+    if (isPastEvent(entry)) $('detail').append(el('span', 'badge past', 'Past event'));
+    if (entry.hubType) $('detail').append(el('p', 'meta', 'Local hub · ' + entry.hubType));
+    $('detail').append(el('p', 'meta', [place(entry), entry.addedAt ? 'Added ' + entry.addedAt : ''].filter(Boolean).join(' · ')));
+    if ((entry.domains || []).length) {
+      $('detail').append(el('p', '', 'Suggested categories · ' + entry.domains.join(' · ')));
+    } else {
+      $('detail').append(el('p', '', 'Categories not assigned'));
+    }
+    const review = el('div', 'category-review');
+    review.append(el('span', 'fine', 'AI category suggestion: ' + (entry.categoryStatus || 'unassigned')));
+    ['accepted', 'needs-review'].forEach((value) => {
+      const button = el('button', 'ghost', value === 'accepted' ? 'Mark accepted' : 'Mark needs review');
+      button.type = 'button';
+      button.setAttribute('aria-pressed', String(reviewStatus(entry) === value));
+      button.addEventListener('click', () => {
+        const map = categoryOverrides();
+        map[entry.slug] = value;
+        writeCategoryOverrides(map);
+        renderDetail(entry.slug);
+      });
+      review.append(button);
+    });
+    $('detail').append(review);
+    if ((entry.roles || []).length) {
+      $('detail').append(el('p', 'kicker', 'Roles'));
+      const chips = el('div', 'tags');
+      entry.roles.forEach((role) => chips.append(el('span', 'tag', role)));
       $('detail').append(chips);
     }
+    if ((entry.offerings || []).length) {
+      $('detail').append(el('p', 'kicker', 'Offerings'));
+      const chips = el('div', 'tags');
+      entry.offerings.slice(0, 12).forEach((item) => chips.append(el('span', 'tag', item)));
+      $('detail').append(chips);
+    }
+    const actions = el('div', 'detail-actions');
     if (entry.websiteUrl) {
       const site = el('a', '', 'Open public page');
       site.href = entry.websiteUrl;
       site.target = '_blank';
       site.rel = 'noopener noreferrer';
-      $('detail').append(site);
+      actions.append(site);
     }
-    const save = el('button', 'ghost', saved().has(entry.slug) ? 'Saved on this device' : 'Save on this device');
+    const isSaved = saved().has(entry.slug);
+    const save = el('button', 'ghost', isSaved ? 'Saved on this device' : 'Save on this device');
     save.type = 'button';
+    save.setAttribute('aria-pressed', String(isSaved));
+    save.setAttribute('aria-label', (isSaved ? 'Remove ' : 'Save ') + entry.name + (isSaved ? ' from saved' : ''));
     save.addEventListener('click', () => {
-      const set = saved();
-      if (set.has(entry.slug)) set.delete(entry.slug); else set.add(entry.slug);
-      writeSaved(set);
-      save.textContent = set.has(entry.slug) ? 'Saved on this device' : 'Save on this device';
+      toggleSave(entry.slug, save);
+      save.textContent = saved().has(entry.slug) ? 'Saved on this device' : 'Save on this device';
     });
-    $('detail').append(save);
-    const rel = related(entry);
-    if (rel.length) {
-      $('detail').append(el('h2', '', 'Related entries'));
-      const grid = el('div', 'results cards');
-      rel.forEach((item) => grid.append(card(item)));
-      $('detail').append(grid);
-    }
+    actions.append(save);
+    $('detail').append(actions);
+    $('detail').append(renderConnections(entry));
     document.title = entry.name + ' — Collective Now';
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    $('detail').focus();
+  }
+
+  function renderSaved() {
+    const items = state.entries.filter((e) => saved().has(e.slug));
+    $('saved-list').replaceChildren(...(items.length ? items.map(card) : [el('p', 'empty', 'No saved entries yet.')]));
   }
 
   function show(which) {
-    ['hero', 'focus', 'upcoming', 'directory', 'detail', 'saved', 'guide', 'architecture'].forEach((id) => {
-      $(id).hidden = id !== which && !(which === 'home' && (id === 'hero' || id === 'focus' || id === 'upcoming' || id === 'directory'));
+    ['hero', 'upcoming', 'directory', 'detail', 'saved', 'guide', 'architecture'].forEach((id) => {
+      const node = $(id);
+      if (!node) return;
+      const home = which === 'home' || which === 'directory';
+      if (id === 'hero' || id === 'upcoming' || id === 'directory') node.hidden = !home && which !== id;
+      else node.hidden = id !== which;
     });
     if (which === 'home' || which === 'directory') {
       $('hero').hidden = false;
       $('directory').hidden = false;
-      renderFocus();
       renderUpcoming();
     }
+  }
+
+  function focusSection(id) {
+    const node = $(id);
+    if (!node) return;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    node.focus();
   }
 
   function route() {
     const hash = location.hash || '#/';
     const path = hash.split('?')[0];
+    const query = hash.includes('?') ? hash.split('?')[1] : '';
+    if (path === '#/directory' || path === '#/') state.directoryQuery = query;
     state.savedOnly = path === '#/saved';
     document.querySelectorAll('nav a').forEach((a) => a.removeAttribute('aria-current'));
     const current = document.querySelector('nav a[href="' + path + '"]');
@@ -416,13 +602,13 @@
     if (detail) { renderDetail(decodeURIComponent(detail[1])); return; }
     if (path === '#/saved') {
       show('saved');
-      const items = state.entries.filter((e) => saved().has(e.slug));
-      $('saved-list').replaceChildren(...(items.length ? items.map(card) : [el('p', 'empty', 'No saved entries yet.')]));
+      renderSaved();
       document.title = 'Saved — Collective Now';
+      focusSection('saved');
       return;
     }
-    if (path === '#/guide') { show('guide'); document.title = 'Guide — Collective Now'; return; }
-    if (path === '#/architecture') { show('architecture'); document.title = 'Architecture — Collective Now'; return; }
+    if (path === '#/guide') { show('guide'); document.title = 'Guide — Collective Now'; focusSection('guide'); return; }
+    if (path === '#/architecture') { show('architecture'); document.title = 'Architecture — Collective Now'; focusSection('architecture'); return; }
     show(path === '#/directory' ? 'directory' : 'home');
     document.title = 'Collective Now — Atlas';
     renderLenses();
@@ -440,15 +626,23 @@
     state.country = params.get('country') || '';
     state.region = params.get('region') || '';
     state.state = params.get('state') || '';
-    state.sort = params.get('sort') || 'atlas';
-    state.view = params.get('view') || 'cards';
-    state.page = Number(params.get('page') || 1);
+    const sort = params.get('sort') || 'atlas';
+    state.sort = VALID_SORTS.has(sort) ? sort : 'atlas';
+    const view = params.get('view') || 'cards';
+    state.view = VALID_VIEWS.has(view) ? view : 'cards';
+    const page = Number(params.get('page') || 1);
+    state.page = Number.isFinite(page) && page > 0 ? Math.floor(page) : 1;
     state.imagesOnly = params.get('images') === '1';
     state.mappedOnly = params.get('mapped') === '1';
+    state.hubsOnly = params.get('hubs') === '1';
+    state.rapid = params.get('rapid') === '1';
     $('q').value = state.q;
     ['domain', 'source', 'kind', 'country', 'region', 'state', 'sort'].forEach((id) => { $(id).value = state[id]; });
     $('images-only').checked = state.imagesOnly;
     $('mapped-only').checked = state.mappedOnly;
+    $('hubs-only').checked = state.hubsOnly;
+    $('rapid').checked = state.rapid;
+    document.body.classList.toggle('rapid', state.rapid);
     document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === state.view)));
   }
 
@@ -463,7 +657,11 @@
     if (state.page > 1) params.set('page', String(state.page));
     if (state.imagesOnly) params.set('images', '1');
     if (state.mappedOnly) params.set('mapped', '1');
-    const next = path + (params.toString() ? '?' + params.toString() : '');
+    if (state.hubsOnly) params.set('hubs', '1');
+    if (state.rapid) params.set('rapid', '1');
+    const query = params.toString();
+    if (path === '#/directory' || path === '#/') state.directoryQuery = query;
+    const next = path + (query ? '?' + query : '');
     if (location.hash !== next) history.replaceState(null, '', next);
   }
 
@@ -475,9 +673,35 @@
   function applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem('cn-theme', theme);
-    $('theme').textContent = theme === 'dark' ? 'Light' : 'Dark';
-    $('theme').setAttribute('aria-pressed', String(theme === 'light'));
-    document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0a0a0a' : '#f7f7f5';
+    const light = theme === 'light';
+    $('theme').textContent = light ? 'Dark' : 'Light';
+    $('theme').setAttribute('aria-label', light ? 'Use dark theme' : 'Use light theme');
+    $('theme').setAttribute('aria-pressed', String(light));
+    document.querySelector('meta[name="theme-color"]').content = light ? '#f4f4f1' : '#050505';
+  }
+
+  function requestLocation(fromSort) {
+    const status = $('near-status');
+    if (!navigator.geolocation) {
+      status.textContent = 'Nearest needs location, which is not available in this browser. Showing Name A–Z instead.';
+      if (fromSort) { state.sort = 'az'; $('sort').value = 'az'; syncUrl(); renderResults(); }
+      $('directory').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    status.textContent = 'Requesting location for Nearest sort…';
+    navigator.geolocation.getCurrentPosition((pos) => {
+      here = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+      state.sort = 'near';
+      $('sort').value = 'near';
+      status.textContent = 'Sorted by approximate distance. Location stays in this browser.';
+      syncUrl();
+      renderResults();
+    }, () => {
+      status.textContent = 'Nearest needs location permission. Showing Name A–Z instead — or tap Use my location after allowing access.';
+      if (fromSort) { state.sort = 'az'; $('sort').value = 'az'; syncUrl(); renderResults(); }
+      $('directory').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      status.focus?.();
+    });
   }
 
   function setup() {
@@ -492,17 +716,39 @@
       $('directory').scrollIntoView({ behavior: 'smooth' });
     });
     $('q').addEventListener('input', () => { state.q = $('q').value; state.page = 1; syncUrl(); renderResults(); });
-    ['domain', 'source', 'kind', 'country', 'region', 'state', 'sort'].forEach((id) => {
+    ['domain', 'source', 'kind', 'country', 'region', 'state'].forEach((id) => {
       $(id).addEventListener('change', () => { state[id] = $(id).value; state.page = 1; syncUrl(); renderResults(); });
+    });
+    $('sort').addEventListener('change', () => {
+      const value = $('sort').value;
+      if (value === 'near' && !here) {
+        requestLocation(true);
+        return;
+      }
+      state.sort = value;
+      state.page = 1;
+      syncUrl();
+      renderResults();
     });
     $('images-only').addEventListener('change', () => { state.imagesOnly = $('images-only').checked; state.page = 1; syncUrl(); renderResults(); });
     $('mapped-only').addEventListener('change', () => { state.mappedOnly = $('mapped-only').checked; state.page = 1; syncUrl(); renderResults(); });
+    $('hubs-only').addEventListener('change', () => { state.hubsOnly = $('hubs-only').checked; state.page = 1; syncUrl(); renderResults(); });
+    $('rapid').addEventListener('change', () => {
+      state.rapid = $('rapid').checked;
+      document.body.classList.toggle('rapid', state.rapid);
+      state.page = 1;
+      syncUrl();
+      renderResults();
+    });
     $('clear').addEventListener('click', () => {
-      Object.assign(state, { q: '', lens: '', domain: '', source: '', kind: '', country: '', region: '', state: '', imagesOnly: false, mappedOnly: false, page: 1 });
+      Object.assign(state, { q: '', lens: '', domain: '', source: '', kind: '', country: '', region: '', state: '', imagesOnly: false, mappedOnly: false, hubsOnly: false, rapid: false, page: 1 });
       $('q').value = '';
       ['domain', 'source', 'kind', 'country', 'region', 'state'].forEach((id) => { $(id).value = ''; });
       $('images-only').checked = false;
       $('mapped-only').checked = false;
+      $('hubs-only').checked = false;
+      $('rapid').checked = false;
+      document.body.classList.remove('rapid');
       syncUrl();
       render();
     });
@@ -512,39 +758,42 @@
       syncUrl();
       renderResults();
     }));
-    $('near').addEventListener('click', () => {
-      if (!navigator.geolocation) { $('near-status').textContent = 'Location is not available in this browser.'; return; }
-      $('near-status').textContent = 'Requesting location…';
-      navigator.geolocation.getCurrentPosition((pos) => {
-        here = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-        state.sort = 'near';
-        $('sort').value = 'near';
-        $('near-status').textContent = 'Sorted by approximate distance. Location stays in this browser.';
-        syncUrl();
-        renderResults();
-      }, () => { $('near-status').textContent = 'Location permission was not granted.'; });
-    });
+    $('near').addEventListener('click', () => requestLocation(false));
     window.addEventListener('hashchange', () => { readUrl(); route(); });
     document.addEventListener('keydown', (event) => {
-      if (event.key === '/' && document.activeElement !== $('q')) { event.preventDefault(); $('q').focus(); }
+      if (event.key !== '/') return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const tag = (event.target && event.target.tagName) || '';
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || event.target?.isContentEditable) return;
+      event.preventDefault();
+      $('q').focus();
     });
   }
 
   async function boot() {
     setup();
+    const filtersPanel = $('filters-panel');
+    if (filtersPanel && window.matchMedia('(min-width: 861px)').matches) filtersPanel.open = true;
     $('count').textContent = 'Loading…';
     try {
-      const response = await fetch('./entries.json');
+      const [response, synonymResponse] = await Promise.all([
+        fetch('./entries.json'),
+        fetch('./synonyms.json')
+      ]);
       if (!response.ok) throw new Error('Data request failed');
       state.entries = await response.json();
+      bySlug = new Map(state.entries.map((entry) => [entry.slug, entry]));
+      if (synonymResponse.ok) state.synonyms = await synonymResponse.json();
+      $('hero-count').textContent = String(state.entries.length);
       DOMAINS.forEach((domain) => $('domain').add(new Option(domain, domain)));
+      $('domain').add(new Option('Unassigned / needs review', '__review__'));
       Object.entries(SOURCES).forEach(([id, label]) => {
         const count = state.entries.filter((e) => (e.sources || []).includes(id)).length;
         if (count) $('source').add(new Option(label + ' (' + count + ')', id));
       });
       fillSelect('kind', state.entries.map((e) => e.kind));
       [...$('kind').options].forEach((option) => { if (option.value) option.textContent = KINDS[option.value] || option.value; });
-      fillSelect('country', state.entries.map((e) => e.country));
+      fillSelect('country', state.entries.map((e) => e.country).filter((value) => value && !NON_COUNTRIES.has(value)));
       fillSelect('region', state.entries.map((e) => e.region));
       fillSelect('state', state.entries.map((e) => e.state).filter((value) => !NON_STATES.has(value)));
       readUrl();

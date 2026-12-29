@@ -4,47 +4,51 @@ This atlas is a static public snapshot. The December 2026 version keeps that con
 
 No real personal data belongs in this repository. Private records, locations, contacts, and emergency shares would live in a separate private store, never in the public GitHub Pages files.
 
-## What this version already separates
+## Schema version
 
-| Concern | Public atlas now | Later private layer |
-| --- | --- | --- |
-| Directory records | `entries.json`, public fields only | Not published |
-| Images | Local public logos and share images | Personal photos stay private |
-| Saved entries | Browser `localStorage` on one device | Optional account sync |
-| Location | Optional browser geolocation for nearest sort; not stored | Consented location shares |
-| Sources | Generic source labels | Submitter identity stays out of the public repo |
+Public records use `schemaVersion: 2`.
 
-## Entity model
+| Field | Purpose |
+| --- | --- |
+| `entityType` | `organization`, `person`, `resource`, `media`, `community`, or `event` |
+| `roles` | What someone or a group can be searched as (distinct from raw topics) |
+| `offerings` | What they provide; topics and domains mapped into searchable offerings |
+| `postalCode` | Nullable ZIP/postal placeholder for later emergency-contact views |
+| `serviceArea` / `coverageZips` | Empty public arrays ready for coverage data |
+| `emergencyCapabilities` / `disasterCategories` | Derived public capability tags such as shelter, clinic, mutual aid |
+| `locationCode` | Nullable placeholder for a grid or three-word location reference |
+| `hubType` | Optional local-hub label when the public record names a library, bookstore, farm, pantry, or similar |
+| `relationships` | Inferred public links only, with an explicit label such as `Inferred · same city` |
+| `alertScope` / `status` | Placeholder alert scope and listing status (`listed`, `active`, `past`) |
+| `visibility` | `public` in this snapshot |
+| `locationPrecision` | `city` or `unknown` |
+| `updatedAt` / `addedAt` | Recency values for sorting |
 
-Each record is an entity, not only an organization.
+Internal spreadsheet row IDs are not published.
 
-- `entityType`: `organization`, `person`, `resource`, or `event`
-- `kind`: the public collection label already used by the directory
-- `roles` and `offerings`: lists, so one person can be a healthcare professional, a reiki healer, and a mechanic. A search for wellness coach, healthcare, or healing can match any of those roles
-- `domains`, `lenses`, `topics`: the current taxonomy, still provisional
-- `visibility`: `public` in this snapshot. Private entities would never be written into `entries.json`
+## Search and synonyms
 
-People are not given home addresses. A public person record, if published later, would carry only the roles and service area that person chose to share.
+`synonyms.json` expands related role queries. Searching `wellness coach`, `healthcare`, `reiki`, or `healing` can surface the same person or offering set when those roles exist on the record.
 
-## Search
+Roles and offerings are stored separately from the original tags so semantic search can grow without erasing provenance.
 
-Search today is client-side and matches every word across name, summary, place, tags, roles, offerings, and categories. That is enough for a static atlas.
+## Relationships and local hubs
 
-A later semantic index can sit beside the same fields: role synonyms (`healing`, `reiki`, `wellness coach`, `healthcare`) expand to the same offerings. The public site can keep a small synonym table; a hosted index would be optional and would still read only public fields.
+- Relationships are inferred from shared city or shared topics and labeled as inferred
+- Partnerships and people links are never invented
+- Map markers can highlight local hubs when `hubType` is present
+- Rapid-response view narrows to emergency capability tags and related public language
 
 ## Place and proximity
 
 - `latitude`, `longitude`, and `locationPrecision` are separate
 - Current points are city-level and labeled approximate
-- Nearest sort uses the browser location only for the current session
-- A disaster view can later rank public resources by distance: shelter, generator, clinic, warming center
-- what3words-style sharing, family location, and emergency location pings are private features. They need consent, expiry, and a private channel. They are not part of this static site
+- Nearest sort uses browser location only for the current session
+- Marker fan-out at higher zoom keeps co-located city entries selectable
 
 ## Events and alerts
 
-Dated records can carry `startsAt` and `endsAt`. The atlas already lists gatherings that have not ended.
-
-A later alert feed can attach public notices to places: weather, closures, mutual-aid calls. Emergency contacts and ZIP-code watches are private subscriptions. The public atlas can show public alerts; it should not store who is watching whom.
+Dated records can carry `startsAt` and `endsAt`. Past events are badged and demoted in the default atlas sort. A later alert feed can attach public notices to places without storing who is watching whom.
 
 ## Hosting path
 
@@ -53,7 +57,3 @@ A later alert feed can attach public notices to places: weather, closures, mutua
 3. Later: a separate private service for accounts, consented location, emergency contacts, and automatic shares
 
 The public repository stays the atlas. Private operations stay out of git history.
-
-## Automatic behavior, later
-
-Some actions can run without a person opening the atlas: refresh public event end times, expire a location share, notify a chosen contact if a check-in is missed. Those jobs need authentication, audit logs, and an off switch. They should not be simulated with hidden data in this repository.
