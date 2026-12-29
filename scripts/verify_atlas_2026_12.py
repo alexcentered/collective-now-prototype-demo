@@ -147,6 +147,9 @@ def validate_ui(root: Path, label: str, *, expect_sgf: bool):
         require("badge sgf" in js or "badge.sgf" in css, f"{label}: SGF badge styles/markup missing")
         require("social-good-fund" in js, f"{label}: social-good-fund source missing")
         require("798" in html or "hero-count" in html, f"{label}: hero count mount missing")
+        require("position: sticky" in css and ".top" in css, f"{label}: sticky nav styles missing")
+        require(".filters-panel" in css and "position: sticky" in css, f"{label}: sticky filters styles missing")
+        require("syncStickyOffsets" in js, f"{label}: sticky offset sync missing")
 
 
 def main():

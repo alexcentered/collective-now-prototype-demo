@@ -271,6 +271,16 @@
     if (current) select.value = current;
   }
 
+  function syncStickyOffsets() {
+    const nav = document.querySelector('.top');
+    const toolbar = $('toolbar');
+    const root = document.documentElement;
+    if (nav) root.style.setProperty('--nav-h', nav.offsetHeight + 'px');
+    if (toolbar) root.style.setProperty('--toolbar-h', toolbar.offsetHeight + 'px');
+    const section = document.querySelector('.section-head');
+    if (section) root.style.setProperty('--section-h', section.offsetHeight + 'px');
+  }
+
   function renderLenses() {
     const buttons = ['', ...LENSES].map((lens) => {
       const button = el('button', 'lens');
@@ -288,6 +298,7 @@
       return button;
     });
     $('lenses').replaceChildren(...buttons);
+    syncStickyOffsets();
   }
 
   function renderChips() {
@@ -834,6 +845,16 @@
       setup();
     } catch (error) {
       console.error('Atlas setup failed:', error);
+    }
+    syncStickyOffsets();
+    window.addEventListener('resize', syncStickyOffsets);
+    if (window.ResizeObserver) {
+      const observer = new ResizeObserver(syncStickyOffsets);
+      const nav = document.querySelector('.top');
+      if (nav) observer.observe(nav);
+      if ($('toolbar')) observer.observe($('toolbar'));
+      const section = document.querySelector('.section-head');
+      if (section) observer.observe(section);
     }
     const filtersPanel = $('filters-panel');
     if (filtersPanel && window.matchMedia('(min-width: 861px)').matches) filtersPanel.open = true;
