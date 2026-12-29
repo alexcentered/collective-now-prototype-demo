@@ -407,7 +407,12 @@
     const now = Date.now();
     const items = state.entries.filter((e) => e.startsAt && Date.parse(e.endsAt || e.startsAt) >= now)
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-    $('upcoming').hidden = !items.length;
+    const panel = $('upcoming');
+    panel.hidden = !items.length;
+    if (items.length) {
+      const label = panel.querySelector('summary span:last-child');
+      if (label) label.textContent = 'Dated gatherings still ahead (' + items.length + ')';
+    }
     $('upcoming-list').replaceChildren(...items.map((entry) => {
       const p = el('p');
       const a = el('a', '', entry.name);
@@ -568,14 +573,14 @@
   }
 
   function show(which) {
-    ['hero', 'upcoming', 'directory', 'detail', 'saved', 'guide', 'architecture'].forEach((id) => {
+    const home = which === 'home' || which === 'directory';
+    const stack = $('home-stack');
+    if (stack) stack.hidden = !home;
+    ['detail', 'saved', 'guide', 'architecture'].forEach((id) => {
       const node = $(id);
-      if (!node) return;
-      const home = which === 'home' || which === 'directory';
-      if (id === 'hero' || id === 'upcoming' || id === 'directory') node.hidden = !home && which !== id;
-      else node.hidden = id !== which;
+      if (node) node.hidden = id !== which;
     });
-    if (which === 'home' || which === 'directory') {
+    if (home) {
       $('hero').hidden = false;
       $('directory').hidden = false;
       renderUpcoming();

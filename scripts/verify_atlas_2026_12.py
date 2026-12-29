@@ -136,6 +136,9 @@ def main():
     require("#directory" in html, "skip link target missing")
     require("Entries with images are listed first" not in html, "hero still explains sort rule")
     require("Election readiness" not in html, "stale election band still in HTML")
+    require('id="toolbar"' in html, "sticky toolbar missing")
+    require("home-stack" in html, "compact home stack missing")
+    require("footer-tools" in html, "footer tools row missing")
     # No intentional blue chrome in atlas styles
     require(not BLUE.search(css), "blue color found in styles.css")
     require((ATLAS / "synonyms.json").is_file(), "synonyms.json missing")

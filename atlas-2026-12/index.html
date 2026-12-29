@@ -37,88 +37,91 @@
     </header>
 
     <main id="main" tabindex="-1">
-      <section class="hero" id="hero">
-        <p class="kicker">Atlas · December 2026 · <span id="hero-count">698</span> public entries</p>
-        <h1>Find the people and projects building what comes next.</h1>
-        <p class="lead">A community resource atlas for organizations, people, gatherings, and tools. Search by name, place, role, or need.</p>
-        <form id="search-form" class="search" role="search">
-          <label for="q">Search the atlas</label>
-          <div class="search-row">
-            <input id="q" type="search" placeholder="Mutual aid, healing, Chicago…" autocomplete="off">
-            <button type="submit">Search</button>
+      <div id="home-stack" class="home-stack">
+        <section class="hero" id="hero">
+          <div class="hero-strip">
+            <h1>People and projects building what comes next</h1>
+            <p class="kicker">Atlas · Dec 2026 · <span id="hero-count">698</span> entries</p>
           </div>
-        </form>
-        <div id="lenses" class="lenses" role="group" aria-label="Broad lenses"></div>
-        <div class="hero-tools">
-          <label class="mode-toggle"><input id="rapid" type="checkbox"> Rapid-response view</label>
-          <p class="note">Categories are provisional and can overlap. <a href="./directory.csv" download>Download the CSV</a> · <a href="../review-2026-10/">October review</a> · <a href="../">Original directory</a></p>
-        </div>
-      </section>
+        </section>
 
-      <section id="upcoming" class="upcoming" hidden>
-        <p class="kicker">Coming up</p>
-        <h2>Dated gatherings still ahead</h2>
-        <div id="upcoming-list"></div>
-      </section>
+        <div class="toolbar" id="toolbar">
+          <form id="search-form" class="search" role="search">
+            <label class="sr-only" for="q">Search the atlas</label>
+            <div class="search-row">
+              <input id="q" type="search" placeholder="Mutual aid, healing, Chicago…" autocomplete="off">
+              <button type="submit">Search</button>
+            </div>
+          </form>
+          <div id="lenses" class="lenses" role="group" aria-label="Broad lenses"></div>
+        </div>
 
-      <section id="directory" class="directory" aria-labelledby="dir-title" tabindex="-1">
-        <div class="section-head">
-          <div>
-            <p class="kicker">Directory</p>
-            <h2 id="dir-title">All entries</h2>
-            <p id="count" class="count" aria-live="polite"></p>
+        <section id="directory" class="directory" aria-labelledby="dir-title" tabindex="-1">
+          <div class="section-head">
+            <div class="section-head-text">
+              <h2 id="dir-title" class="sr-only">Directory</h2>
+              <p id="count" class="count" aria-live="polite"></p>
+            </div>
+            <div class="views" role="group" aria-label="View">
+              <button type="button" data-view="cards" aria-pressed="true">Cards</button>
+              <button type="button" data-view="list" aria-pressed="false">List</button>
+              <button type="button" data-view="map" aria-pressed="false">Map</button>
+            </div>
           </div>
-          <div class="views" role="group" aria-label="View">
-            <button type="button" data-view="cards" aria-pressed="true">Cards</button>
-            <button type="button" data-view="list" aria-pressed="false">List</button>
-            <button type="button" data-view="map" aria-pressed="false">Map</button>
+          <div class="layout">
+            <details class="filters-panel" id="filters-panel">
+              <summary>Filters</summary>
+              <aside class="filters" aria-label="Filters">
+                <label>Domain
+                  <select id="domain"><option value="">All domains</option></select>
+                </label>
+                <label>Source
+                  <select id="source"><option value="">All sources</option></select>
+                </label>
+                <label>Collection
+                  <select id="kind"><option value="">All collections</option></select>
+                </label>
+                <label>Country
+                  <select id="country"><option value="">All countries</option></select>
+                </label>
+                <label>Region
+                  <select id="region"><option value="">All regions</option></select>
+                </label>
+                <label>State
+                  <select id="state"><option value="">All states</option></select>
+                </label>
+                <label>Sort
+                  <select id="sort">
+                    <option value="atlas">Imaged, then newest</option>
+                    <option value="newest">Newest</option>
+                    <option value="az">Name A–Z</option>
+                    <option value="near">Nearest</option>
+                  </select>
+                </label>
+                <p id="near-status" class="fine status-banner" role="status" aria-live="polite" tabindex="-1"></p>
+                <label class="check"><input id="images-only" type="checkbox"> Images only</label>
+                <label class="check"><input id="mapped-only" type="checkbox"> On the map only</label>
+                <label class="check"><input id="hubs-only" type="checkbox"> Local hubs only</label>
+                <button type="button" id="near" class="ghost">Use my location</button>
+                <button type="button" id="clear" class="ghost" hidden>Clear filters</button>
+              </aside>
+            </details>
+            <div>
+              <div id="chips" class="chips" aria-live="polite"></div>
+              <div id="results" class="results cards"></div>
+              <div id="pager" class="pager"></div>
+            </div>
           </div>
-        </div>
-        <div class="layout">
-          <details class="filters-panel" id="filters-panel">
-            <summary>Filters</summary>
-            <aside class="filters" aria-label="Filters">
-              <label>Domain
-                <select id="domain"><option value="">All domains</option></select>
-              </label>
-              <label>Source
-                <select id="source"><option value="">All sources</option></select>
-              </label>
-              <label>Collection
-                <select id="kind"><option value="">All collections</option></select>
-              </label>
-              <label>Country
-                <select id="country"><option value="">All countries</option></select>
-              </label>
-              <label>Region
-                <select id="region"><option value="">All regions</option></select>
-              </label>
-              <label>State
-                <select id="state"><option value="">All states</option></select>
-              </label>
-              <label>Sort
-                <select id="sort">
-                  <option value="atlas">Imaged, then newest</option>
-                  <option value="newest">Newest</option>
-                  <option value="az">Name A–Z</option>
-                  <option value="near">Nearest</option>
-                </select>
-              </label>
-              <p id="near-status" class="fine status-banner" role="status" aria-live="polite" tabindex="-1"></p>
-              <label class="check"><input id="images-only" type="checkbox"> Images only</label>
-              <label class="check"><input id="mapped-only" type="checkbox"> On the map only</label>
-              <label class="check"><input id="hubs-only" type="checkbox"> Local hubs only</label>
-              <button type="button" id="near" class="ghost">Use my location</button>
-              <button type="button" id="clear" class="ghost" hidden>Clear filters</button>
-            </aside>
-          </details>
-          <div>
-            <div id="chips" class="chips" aria-live="polite"></div>
-            <div id="results" class="results cards"></div>
-            <div id="pager" class="pager"></div>
-          </div>
-        </div>
-      </section>
+        </section>
+
+        <details id="upcoming" class="upcoming" hidden>
+          <summary>
+            <span class="kicker">Coming up</span>
+            <span>Dated gatherings still ahead</span>
+          </summary>
+          <div id="upcoming-list"></div>
+        </details>
+      </div>
 
       <section id="detail" class="detail" hidden tabindex="-1"></section>
       <section id="saved" class="panel" hidden tabindex="-1">
@@ -151,8 +154,14 @@
       </section>
     </main>
     <footer>
-      <span>Collective Now atlas</span>
-      <span>Public resources only · Categories need review</span>
+      <div class="footer-tools">
+        <label class="mode-toggle"><input id="rapid" type="checkbox"> Rapid-response view</label>
+        <p class="note">Categories are provisional. <a href="./directory.csv" download>Download CSV</a> · <a href="../review-2026-10/">October review</a> · <a href="../">Original directory</a></p>
+      </div>
+      <div class="footer-meta">
+        <span>Collective Now atlas</span>
+        <span>Public resources only · Categories need review</span>
+      </div>
     </footer>
   </div>
 </body>
