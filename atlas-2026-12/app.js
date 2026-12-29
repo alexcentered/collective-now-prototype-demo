@@ -239,13 +239,14 @@
 
   function fillSelect(id, values) {
     const select = $(id);
+    if (!select) return;
     const current = state[id];
     const first = select.options[0];
-    select.replaceChildren(first);
-    [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b)).forEach((value) => {
+    select.replaceChildren(first || new Option('All', ''));
+    [...new Set(values.filter(Boolean).map(String))].sort((a, b) => a.localeCompare(b)).forEach((value) => {
       select.add(new Option(value, value));
     });
-    select.value = current;
+    if (current) select.value = current;
   }
 
   function renderLenses() {
@@ -563,7 +564,7 @@
     $('detail').append(actions);
     $('detail').append(renderConnections(entry));
     document.title = entry.name + ' — Collective Now';
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    window.scrollTo(0, 0);
     $('detail').focus();
   }
 
@@ -590,7 +591,7 @@
   function focusSection(id) {
     const node = $(id);
     if (!node) return;
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    window.scrollTo(0, 0);
     node.focus();
   }
 
@@ -641,12 +642,15 @@
     state.mappedOnly = params.get('mapped') === '1';
     state.hubsOnly = params.get('hubs') === '1';
     state.rapid = params.get('rapid') === '1';
-    $('q').value = state.q;
-    ['domain', 'source', 'kind', 'country', 'region', 'state', 'sort'].forEach((id) => { $(id).value = state[id]; });
-    $('images-only').checked = state.imagesOnly;
-    $('mapped-only').checked = state.mappedOnly;
-    $('hubs-only').checked = state.hubsOnly;
-    $('rapid').checked = state.rapid;
+    if ($('q')) $('q').value = state.q;
+    ['domain', 'source', 'kind', 'country', 'region', 'state', 'sort'].forEach((id) => {
+      const node = $(id);
+      if (node) node.value = state[id];
+    });
+    if ($('images-only')) $('images-only').checked = state.imagesOnly;
+    if ($('mapped-only')) $('mapped-only').checked = state.mappedOnly;
+    if ($('hubs-only')) $('hubs-only').checked = state.hubsOnly;
+    if ($('rapid')) $('rapid').checked = state.rapid;
     document.body.classList.toggle('rapid', state.rapid);
     document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === state.view)));
   }
@@ -709,22 +713,27 @@
     });
   }
 
+  function on(id, eventName, handler) {
+    const node = $(id);
+    if (node) node.addEventListener(eventName, handler);
+  }
+
   function setup() {
     applyTheme(document.documentElement.dataset.theme || 'dark');
-    $('theme').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
-    $('search-form').addEventListener('submit', (event) => {
+    on('theme', 'click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+    on('search-form', 'submit', (event) => {
       event.preventDefault();
-      state.q = $('q').value;
+      state.q = $('q') ? $('q').value : '';
       state.page = 1;
       syncUrl();
       renderResults();
-      $('directory').scrollIntoView({ behavior: 'smooth' });
+      if ($('directory')) $('directory').scrollIntoView({ behavior: 'smooth' });
     });
-    $('q').addEventListener('input', () => { state.q = $('q').value; state.page = 1; syncUrl(); renderResults(); });
+    on('q', 'input', () => { state.q = $('q').value; state.page = 1; syncUrl(); renderResults(); });
     ['domain', 'source', 'kind', 'country', 'region', 'state'].forEach((id) => {
-      $(id).addEventListener('change', () => { state[id] = $(id).value; state.page = 1; syncUrl(); renderResults(); });
+      on(id, 'change', () => { state[id] = $(id).value; state.page = 1; syncUrl(); renderResults(); });
     });
-    $('sort').addEventListener('change', () => {
+    on('sort', 'change', () => {
       const value = $('sort').value;
       if (value === 'near' && !here) {
         requestLocation(true);
@@ -735,24 +744,24 @@
       syncUrl();
       renderResults();
     });
-    $('images-only').addEventListener('change', () => { state.imagesOnly = $('images-only').checked; state.page = 1; syncUrl(); renderResults(); });
-    $('mapped-only').addEventListener('change', () => { state.mappedOnly = $('mapped-only').checked; state.page = 1; syncUrl(); renderResults(); });
-    $('hubs-only').addEventListener('change', () => { state.hubsOnly = $('hubs-only').checked; state.page = 1; syncUrl(); renderResults(); });
-    $('rapid').addEventListener('change', () => {
+    on('images-only', 'change', () => { state.imagesOnly = $('images-only').checked; state.page = 1; syncUrl(); renderResults(); });
+    on('mapped-only', 'change', () => { state.mappedOnly = $('mapped-only').checked; state.page = 1; syncUrl(); renderResults(); });
+    on('hubs-only', 'change', () => { state.hubsOnly = $('hubs-only').checked; state.page = 1; syncUrl(); renderResults(); });
+    on('rapid', 'change', () => {
       state.rapid = $('rapid').checked;
       document.body.classList.toggle('rapid', state.rapid);
       state.page = 1;
       syncUrl();
       renderResults();
     });
-    $('clear').addEventListener('click', () => {
+    on('clear', 'click', () => {
       Object.assign(state, { q: '', lens: '', domain: '', source: '', kind: '', country: '', region: '', state: '', imagesOnly: false, mappedOnly: false, hubsOnly: false, rapid: false, page: 1 });
-      $('q').value = '';
-      ['domain', 'source', 'kind', 'country', 'region', 'state'].forEach((id) => { $(id).value = ''; });
-      $('images-only').checked = false;
-      $('mapped-only').checked = false;
-      $('hubs-only').checked = false;
-      $('rapid').checked = false;
+      if ($('q')) $('q').value = '';
+      ['domain', 'source', 'kind', 'country', 'region', 'state'].forEach((id) => { if ($(id)) $(id).value = ''; });
+      if ($('images-only')) $('images-only').checked = false;
+      if ($('mapped-only')) $('mapped-only').checked = false;
+      if ($('hubs-only')) $('hubs-only').checked = false;
+      if ($('rapid')) $('rapid').checked = false;
       document.body.classList.remove('rapid');
       syncUrl();
       render();
@@ -763,50 +772,82 @@
       syncUrl();
       renderResults();
     }));
-    $('near').addEventListener('click', () => requestLocation(false));
+    on('near', 'click', () => requestLocation(false));
     window.addEventListener('hashchange', () => { readUrl(); route(); });
     document.addEventListener('keydown', (event) => {
       if (event.key !== '/') return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const tag = (event.target && event.target.tagName) || '';
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || event.target?.isContentEditable) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || (event.target && event.target.isContentEditable)) return;
       event.preventDefault();
-      $('q').focus();
+      if ($('q')) $('q').focus();
     });
   }
 
+  async function loadJson(url) {
+    const response = await fetch(url, { cache: 'no-cache' });
+    if (!response.ok) throw new Error(url + ' returned HTTP ' + response.status);
+    try {
+      return await response.json();
+    } catch (error) {
+      throw new Error(url + ' is not valid JSON (' + (error && error.message ? error.message : error) + ')');
+    }
+  }
+
   async function boot() {
-    setup();
+    try {
+      setup();
+    } catch (error) {
+      console.error('Atlas setup failed:', error);
+    }
     const filtersPanel = $('filters-panel');
     if (filtersPanel && window.matchMedia('(min-width: 861px)').matches) filtersPanel.open = true;
-    $('count').textContent = 'Loading…';
+    if ($('count')) $('count').textContent = 'Loading…';
     try {
-      const [response, synonymResponse] = await Promise.all([
-        fetch('./entries.json'),
-        fetch('./synonyms.json')
-      ]);
-      if (!response.ok) throw new Error('Data request failed');
-      state.entries = await response.json();
+      // Load entries first. Synonyms are optional — a failed synonyms fetch must not blank the directory.
+      state.entries = await loadJson('./entries.json');
+      if (!Array.isArray(state.entries) || !state.entries.length) {
+        throw new Error('entries.json did not contain a non-empty array');
+      }
       bySlug = new Map(state.entries.map((entry) => [entry.slug, entry]));
-      if (synonymResponse.ok) state.synonyms = await synonymResponse.json();
-      $('hero-count').textContent = String(state.entries.length);
-      DOMAINS.forEach((domain) => $('domain').add(new Option(domain, domain)));
-      $('domain').add(new Option('Unassigned / needs review', '__review__'));
-      Object.entries(SOURCES).forEach(([id, label]) => {
-        const count = state.entries.filter((e) => (e.sources || []).includes(id)).length;
-        if (count) $('source').add(new Option(label + ' (' + count + ')', id));
-      });
+      try {
+        state.synonyms = await loadJson('./synonyms.json');
+      } catch (synonymError) {
+        console.warn('Atlas synonyms unavailable; continuing without them.', synonymError);
+        state.synonyms = {};
+      }
+      if ($('hero-count')) $('hero-count').textContent = String(state.entries.length);
+      const domain = $('domain');
+      if (domain) {
+        DOMAINS.forEach((name) => domain.add(new Option(name, name)));
+        domain.add(new Option('Unassigned / needs review', '__review__'));
+      }
+      const source = $('source');
+      if (source) {
+        Object.entries(SOURCES).forEach(([id, label]) => {
+          const count = state.entries.filter((e) => (e.sources || []).includes(id)).length;
+          if (count) source.add(new Option(label + ' (' + count + ')', id));
+        });
+      }
       fillSelect('kind', state.entries.map((e) => e.kind));
-      [...$('kind').options].forEach((option) => { if (option.value) option.textContent = KINDS[option.value] || option.value; });
+      const kind = $('kind');
+      if (kind) [...kind.options].forEach((option) => { if (option.value) option.textContent = KINDS[option.value] || option.value; });
       fillSelect('country', state.entries.map((e) => e.country).filter((value) => value && !NON_COUNTRIES.has(value)));
       fillSelect('region', state.entries.map((e) => e.region));
       fillSelect('state', state.entries.map((e) => e.state).filter((value) => !NON_STATES.has(value)));
       readUrl();
       route();
     } catch (error) {
-      $('count').textContent = 'Directory unavailable';
-      $('results').replaceChildren(el('p', 'empty', 'The atlas data could not be loaded. Serve the repository through a local web server.'));
-      console.error(error);
+      const message = error && error.message ? error.message : String(error);
+      console.error('Atlas directory failed to load:', error);
+      if ($('count')) $('count').textContent = 'Directory unavailable';
+      const box = el('div', 'empty');
+      box.append(
+        el('h3', '', 'Directory unavailable'),
+        el('p', '', 'The atlas data could not be loaded.'),
+        el('p', 'fine', message)
+      );
+      if ($('results')) $('results').replaceChildren(box);
     }
   }
   boot();
