@@ -27,7 +27,8 @@ The original root files, assets and vendored map library are unchanged from `073
 | `styles.css`, `match.css` | Shared base styling; changing these also changes the original website |
 | `vendor/leaflet/` | Bundled Leaflet 1.9.4 JavaScript and CSS |
 | Root `index.html`, `app.js`, `entries.json` | Preserved original public website |
-| `atlas-2026-12/` | December atlas: 698 entries, self-contained static app, public data only |
+| `atlas-2026-12/` | Compatibility redirect + download shim for the December line; master `data/` / root currently hold 798 working-latest entries |
+| `versions/2026-12/` | Frozen December release (698 entries) |
 
 The app is plain HTML/CSS/JavaScript, with no bundler or framework. `boot()` fetches JSON and the shared artwork manifest, then sets up filters. `matches()` applies all active filters; `renderFocus()` shows every `election: true` record as an expanded card in the In focus highlight band inside the hero; it ignores search and filters, so it never narrows anything. `renderResults()` lists every matching entry, highlighted ones included, so the directory always shows the full set (670 with no filters). The former Focus filter menu was removed: the Data source menu's "Reviewed election resources" option already selects the same records when someone wants that filter. The list reuses card markup; the map uses source coordinates and links to profiles. In the review, `NON_STATES` keeps the scope labels "Global" and "International" out of the State menu; the source records are unchanged.
 

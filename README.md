@@ -4,7 +4,7 @@ Static public atlas on GitHub Pages. The site root always opens the **latest** r
 
 | Entry | URL |
 | --- | --- |
-| Latest atlas (698 entries) | https://alexcentered.github.io/collective-now-prototype-demo/ |
+| Latest atlas (798 entries) | https://alexcentered.github.io/collective-now-prototype-demo/ |
 | Versions index | https://alexcentered.github.io/collective-now-prototype-demo/versions/ |
 | December 2026 (frozen) | https://alexcentered.github.io/collective-now-prototype-demo/versions/2026-12/ |
 | October 2026 review (frozen) | https://alexcentered.github.io/collective-now-prototype-demo/versions/2026-10/ |

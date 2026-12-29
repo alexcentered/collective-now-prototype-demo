@@ -14,8 +14,10 @@
     'master-spreadsheet': 'Master organization list',
     'airtable-directory': 'Airtable Social Justice Directory',
     'election-curation': 'Reviewed election resources',
-    'community-submissions': 'Community submissions (Dec 2026)'
+    'community-submissions': 'Community submissions (Dec 2026)',
+    'social-good-fund': 'Social Good Fund — fiscally sponsored projects (Dec 2026)'
   };
+  const SGF_SPONSOR = 'Social Good Fund';
   const DOMAINS = [
     'Arts, Culture & Media', 'Community & Place', 'Economy, Ownership & Labor',
     'Education & Learning', 'Environment, Energy & Ecology',
@@ -35,7 +37,7 @@
   const state = {
     entries: [], synonyms: {}, q: '', lens: '', domain: '', source: '', kind: '',
     country: '', region: '', state: '', sort: 'atlas', imagesOnly: false,
-    mappedOnly: false, hubsOnly: false, rapid: false, view: 'cards', page: 1,
+    mappedOnly: false, hubsOnly: false, sgfOnly: false, rapid: false, view: 'cards', page: 1,
     savedOnly: false, directoryQuery: ''
   };
   let map = null;
@@ -96,10 +98,15 @@
     });
     return [...terms];
   }
+  function isSgf(entry) {
+    return entry.fiscalSponsor === SGF_SPONSOR;
+  }
   function haystack(entry) {
     return [
       entry.name, entry.summary, entry.city, entry.state, entry.region, entry.country,
-      entry.neighborhood, entry.publisher, entry.hubType, ...(entry.topics || []),
+      entry.neighborhood, entry.publisher, entry.hubType, entry.fiscalSponsor,
+      isSgf(entry) ? 'sgf social good fund sponsored fiscally sponsored' : '',
+      ...(entry.topics || []),
       ...(entry.domains || []), ...(entry.lenses || []), ...(entry.roles || []),
       ...(entry.offerings || []), ...(entry.emergencyCapabilities || [])
     ].join(' ').toLocaleLowerCase();
@@ -124,15 +131,20 @@
     if (state.imagesOnly && !hasImage(entry)) return false;
     if (state.mappedOnly && !(Number.isFinite(entry.latitude) && Number.isFinite(entry.longitude))) return false;
     if (state.hubsOnly && !entry.hubType) return false;
+    if (state.sgfOnly && !isSgf(entry)) return false;
     if (state.rapid && !(entry.emergencyCapabilities || []).length && !/mutual aid|rapid response|shelter|clinic|warming|generator|disaster/i.test(haystack(entry))) {
       return false;
     }
     const q = state.q.trim();
     if (!q) return true;
+    const ql = q.toLocaleLowerCase();
+    // Fiscal-sponsor phrases should not match ordinary summaries that merely contain those words.
+    if (/\bsgf\b|social good fund|fiscally sponsored/.test(ql) && !isSgf(entry)) return false;
     const text = haystack(entry);
     const terms = expandQuery(q);
+    if (text.includes(ql)) return true;
     // Prefer synonym-aware match: all original words OR any expanded concept hit for multi-word role queries
-    const original = q.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const original = ql.split(/\s+/).filter(Boolean);
     if (original.every((word) => text.includes(word))) return true;
     return terms.some((term) => term.length > 2 && text.includes(term));
   }
@@ -185,12 +197,22 @@
     return box;
   }
 
+  function sgfBadge() {
+    const mark = el('span', 'badge sgf', 'SGF');
+    mark.title = 'Fiscally sponsored by Social Good Fund';
+    mark.setAttribute('aria-label', 'Fiscally sponsored by Social Good Fund');
+    return mark;
+  }
+
   function card(entry) {
     const node = el('article', 'card');
     node.append(art(entry));
     const body = el('div', 'body');
+    const kindRow = el('div', 'kind-row');
     const kindLabel = ENTITY[entry.entityType] || KINDS[entry.kind] || entry.kind;
-    body.append(el('p', 'kind', kindLabel + (isPastEvent(entry) ? ' · Past' : '')));
+    kindRow.append(el('p', 'kind', kindLabel + (isPastEvent(entry) ? ' · Past' : '')));
+    if (isSgf(entry)) kindRow.append(sgfBadge());
+    body.append(kindRow);
     const h = el('h3');
     const a = el('a', '', entry.name);
     a.href = '#/directory/' + encodeURIComponent(entry.slug) + (state.directoryQuery ? '?' + state.directoryQuery : '');
@@ -287,6 +309,7 @@
     if (state.state) add(state.state, () => { state.state = ''; $('state').value = ''; });
     if (state.rapid) add('Rapid response', () => { state.rapid = false; $('rapid').checked = false; document.body.classList.remove('rapid'); });
     if (state.hubsOnly) add('Local hubs', () => { state.hubsOnly = false; $('hubs-only').checked = false; });
+    if (state.sgfOnly) add('Social Good Fund sponsored', () => { state.sgfOnly = false; $('sgf-only').checked = false; });
     $('chips').replaceChildren(...chips);
     $('clear').hidden = chips.length === 0 && !state.imagesOnly && !state.mappedOnly;
   }
@@ -491,8 +514,15 @@
     const head = el('div', 'detail-head');
     const text = el('div');
     const kindLabel = ENTITY[entry.entityType] || KINDS[entry.kind] || entry.kind;
-    text.append(el('p', 'kicker', kindLabel + (isPastEvent(entry) ? ' · Past event' : '')));
+    const kicker = el('p', 'kicker');
+    kicker.append(document.createTextNode(kindLabel + (isPastEvent(entry) ? ' · Past event' : '')));
+    if (isSgf(entry)) {
+      kicker.append(document.createTextNode(' · '));
+      kicker.append(sgfBadge());
+    }
+    text.append(kicker);
     text.append(el('h1', '', entry.name));
+    if (isSgf(entry)) text.append(el('p', 'meta', 'Fiscally sponsored by Social Good Fund'));
     head.append(text);
     const src = imageSrc(entry);
     if (src) {
@@ -641,6 +671,7 @@
     state.imagesOnly = params.get('images') === '1';
     state.mappedOnly = params.get('mapped') === '1';
     state.hubsOnly = params.get('hubs') === '1';
+    state.sgfOnly = params.get('sgf') === '1';
     state.rapid = params.get('rapid') === '1';
     if ($('q')) $('q').value = state.q;
     ['domain', 'source', 'kind', 'country', 'region', 'state', 'sort'].forEach((id) => {
@@ -650,6 +681,7 @@
     if ($('images-only')) $('images-only').checked = state.imagesOnly;
     if ($('mapped-only')) $('mapped-only').checked = state.mappedOnly;
     if ($('hubs-only')) $('hubs-only').checked = state.hubsOnly;
+    if ($('sgf-only')) $('sgf-only').checked = state.sgfOnly;
     if ($('rapid')) $('rapid').checked = state.rapid;
     document.body.classList.toggle('rapid', state.rapid);
     document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === state.view)));
@@ -667,6 +699,7 @@
     if (state.imagesOnly) params.set('images', '1');
     if (state.mappedOnly) params.set('mapped', '1');
     if (state.hubsOnly) params.set('hubs', '1');
+    if (state.sgfOnly) params.set('sgf', '1');
     if (state.rapid) params.set('rapid', '1');
     const query = params.toString();
     if (path === '#/directory' || path === '#/') state.directoryQuery = query;
@@ -747,6 +780,7 @@
     on('images-only', 'change', () => { state.imagesOnly = $('images-only').checked; state.page = 1; syncUrl(); renderResults(); });
     on('mapped-only', 'change', () => { state.mappedOnly = $('mapped-only').checked; state.page = 1; syncUrl(); renderResults(); });
     on('hubs-only', 'change', () => { state.hubsOnly = $('hubs-only').checked; state.page = 1; syncUrl(); renderResults(); });
+    on('sgf-only', 'change', () => { state.sgfOnly = $('sgf-only').checked; state.page = 1; syncUrl(); renderResults(); });
     on('rapid', 'change', () => {
       state.rapid = $('rapid').checked;
       document.body.classList.toggle('rapid', state.rapid);
@@ -755,12 +789,13 @@
       renderResults();
     });
     on('clear', 'click', () => {
-      Object.assign(state, { q: '', lens: '', domain: '', source: '', kind: '', country: '', region: '', state: '', imagesOnly: false, mappedOnly: false, hubsOnly: false, rapid: false, page: 1 });
+      Object.assign(state, { q: '', lens: '', domain: '', source: '', kind: '', country: '', region: '', state: '', imagesOnly: false, mappedOnly: false, hubsOnly: false, sgfOnly: false, rapid: false, page: 1 });
       if ($('q')) $('q').value = '';
       ['domain', 'source', 'kind', 'country', 'region', 'state'].forEach((id) => { if ($(id)) $(id).value = ''; });
       if ($('images-only')) $('images-only').checked = false;
       if ($('mapped-only')) $('mapped-only').checked = false;
       if ($('hubs-only')) $('hubs-only').checked = false;
+      if ($('sgf-only')) $('sgf-only').checked = false;
       if ($('rapid')) $('rapid').checked = false;
       document.body.classList.remove('rapid');
       syncUrl();

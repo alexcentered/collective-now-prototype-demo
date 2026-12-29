@@ -2,11 +2,19 @@
 
 All notable public atlas releases for Collective Now are listed here. Dated folders under `versions/` are frozen after publish.
 
+## Unreleased — next freeze (working latest at `/`)
+
+- **Entries:** 798 (698 + 100 approved Dec 28 additions)
+- **Master data:** [`data/`](data/) feeds the live site at `/`
+- Adds Kartemquin Films (community submission) plus 99 Social Good Fund fiscally sponsored projects
+- Public `fiscalSponsor` field with monochrome SGF badge, filter, and search (also applied to People's Hub, The Platform of Hope, and California Public Banking Alliance)
+- Does **not** cut a new frozen `versions/` folder yet — retarget and freeze after the versioning PR lands on `main`
+
 ## 2026-12 — December atlas
 
 - **Date:** 2026-12-28
 - **Entries:** 698
-- **Path:** [`versions/2026-12/`](versions/2026-12/) (also served as latest at `/`)
+- **Path:** [`versions/2026-12/`](versions/2026-12/) (frozen snapshot; live `/` may be ahead until the next freeze)
 - Merged the October review (670) with 28 December community submissions
 - Audit fixes: readable logos, dark map, monochrome chrome, schema v2, synonym search, compact fold layout
 - Boot hardening so optional `synonyms.json` failures cannot blank the directory
