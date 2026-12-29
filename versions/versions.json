@@ -1,0 +1,32 @@
+{
+  "latest": "2026-12",
+  "versions": [
+    {
+      "id": "2026-12",
+      "date": "2026-12-28",
+      "title": "December atlas",
+      "entries": 698,
+      "path": "versions/2026-12/",
+      "summary": "698 public entries (670 review + 28 community submissions), audit fixes, compact fold layout, and resilient boot.",
+      "frozen": true
+    },
+    {
+      "id": "2026-10",
+      "date": "2026-10-31",
+      "title": "October review",
+      "entries": 670,
+      "path": "versions/2026-10/",
+      "summary": "Merged-source taxonomy review with 670 public entries and In focus election resources.",
+      "frozen": true
+    },
+    {
+      "id": "2026-10-15",
+      "date": "2026-10-15",
+      "title": "Original website snapshot",
+      "entries": 367,
+      "path": "versions/2026-10-15/",
+      "summary": "First published public directory snapshot (367 entries) from the October 15, 2026 release.",
+      "frozen": true
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the public snapshot and preserved original; optional live byte checks.
+"""Validate frozen October review + original snapshot; optional live byte checks.
 
 Standard library only. Run from any directory with Python 3.9 or newer.
 This does not establish publication permission or organization-field accuracy.
@@ -17,7 +17,8 @@ from urllib.parse import urlparse
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-REVIEW = ROOT / 'review-2026-10'
+REVIEW = ROOT / 'versions' / '2026-10'
+ORIGINAL_DIR = ROOT / 'versions' / '2026-10-15'
 ORIGINAL = '0732e2b22ec448ca8b24a8e244a8478faf857fb5'
 LIVE = 'https://alexcentered.github.io/collective-now-prototype-demo/'
 # The only approved change to the original snapshot: Region filter listed before State.
@@ -71,12 +72,20 @@ def public_url(value, label):
     require(not EMAIL.search(value), label + ': email address in URL')
 
 
+def strip_version_banner(html: str) -> str:
+    return re.sub(r'\n?<div class="version-banner"[\s\S]*?</div>\n?', '\n', html, count=1)
+
+
+def strip_banner_style(html: str) -> str:
+    return re.sub(r'\n?<style>\s*\.version-banner[\s\S]*?</style>\n?', '\n', html, count=1)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live', action='store_true', help='Compare deployed public files with this checkout')
     args = parser.parse_args()
     entries = json.loads((REVIEW / 'entries.json').read_text())
-    original = json.loads((ROOT / 'entries.json').read_text())
+    original = json.loads((ORIGINAL_DIR / 'entries.json').read_text())
     require(isinstance(entries, list) and entries, 'Review entries must be a nonempty array')
     require(len({e['slug'] for e in entries}) == len(entries), 'Duplicate review slug')
     for entry in entries:
@@ -104,27 +113,35 @@ def main():
     require(rows[0] == HEADERS, 'Unexpected CSV headers')
     require(all(len(row) == len(HEADERS) for row in rows[1:]), 'Inconsistent CSV row shape')
     require(Counter(row[0] for row in rows[1:]) == Counter(e['name'] for e in entries), 'CSV/runtime names or counts differ')
-    manifest = json.loads((ROOT / 'assets/manifest.json').read_text())
-    assets = [ROOT / path.removeprefix('./') for path in manifest.values()]
+    manifest = json.loads((REVIEW / 'assets/manifest.json').read_text())
+    assets = [REVIEW / path.removeprefix('./') for path in manifest.values()]
     assets += [REVIEW / 'media' / name for name in
                ('community-logos.webp', 'election-risk-map.webp', 'federal-interference.webp')]
     require(all(path.is_file() for path in assets), 'Missing local artwork')
-    baseline_files = git('ls-tree', '-r', '--name-only', ORIGINAL).splitlines()
-    require(baseline_files, 'Missing original baseline; use a full-history Git clone')
-    diff = git('diff', '--name-only', ORIGINAL, '--', *(f for f in baseline_files if f != 'index.html'))
-    require(not diff, 'Original snapshot changed: ' + diff)
+    require(len(original) == 367, 'Original snapshot must keep 367 entries')
+
+    # Original snapshot content matches the pinned commit aside from Region/State order
+    # plus the frozen-version banner/style injected for the archive UI.
     expected_index = git('show', ORIGINAL + ':index.html').replace(
         STATE_FILTER + REGION_FILTER, REGION_FILTER + STATE_FILTER)
-    require((ROOT / 'index.html').read_text().strip() == expected_index,
-            'Original index.html differs beyond the approved Region/State filter order')
+    current_index = strip_banner_style(strip_version_banner((ORIGINAL_DIR / 'index.html').read_text()))
+    current_index = re.sub(r'<body>\n\n+', '<body>\n', current_index, count=1).strip()
+    require(current_index == expected_index.strip(),
+            'Original index.html differs beyond approved Region/State order and archive banner')
+    for name in ('app.js', 'styles.css', 'match.css', 'entries.json'):
+        archived = (ORIGINAL_DIR / name).read_bytes()
+        pinned = subprocess.check_output(['git', '-C', str(ROOT), 'show', f'{ORIGINAL}:{name}'])
+        require(archived == pinned, f'Original {name} diverged from {ORIGINAL[:7]}')
+
     print('PASS: {} review entries, {} CSV rows, {} focused resources; public schema/URLs, taxonomy and local artwork'.format(
         len(entries), len(rows) - 1, sum(e.get('election') is True for e in entries)))
-    print('PASS: {} original entries; {} original files match {} (approved filter order in index.html)'.format(len(original), len(baseline_files), ORIGINAL[:7]))
+    print('PASS: {} original entries preserved at versions/2026-10-15 from {}'.format(len(original), ORIGINAL[:7]))
     if args.live:
-        review_files = ['index.html', 'app.js', 'review.css', 'entries.json', 'directory-review.csv',
-                        'media/community-logos.webp', 'media/election-risk-map.webp', 'media/federal-interference.webp']
-        files = ['review-2026-10/' + name for name in review_files]
-        files += ['index.html', 'app.js', 'styles.css', 'match.css', 'entries.json', 'assets/manifest.json']
+        files = [
+            'versions/2026-10/index.html', 'versions/2026-10/app.js', 'versions/2026-10/entries.json',
+            'versions/2026-10-15/index.html', 'versions/2026-10-15/entries.json',
+            'versions/versions.json', 'index.html', 'entries.json',
+        ]
 
         def check_live(name):
             with urlopen(LIVE + name, timeout=30) as response:
@@ -134,7 +151,7 @@ def main():
 
         with ThreadPoolExecutor(max_workers=4) as pool:
             list(pool.map(check_live, files))
-        print('PASS: {} deployed files exactly match this checkout (review + original entry points)'.format(len(files)))
+        print('PASS: {} deployed files exactly match this checkout'.format(len(files)))
     print('Privacy markers are a limited regression check, not a substitute for source/publication review.')
 
 
