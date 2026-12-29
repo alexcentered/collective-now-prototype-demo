@@ -7,7 +7,10 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
-ATLAS = ROOT / "atlas-2026-12"
+# December atlas now lives as the frozen dated release; root mirrors it as "latest".
+ATLAS = ROOT / "versions" / "2026-12"
+LATEST = ROOT
+REVIEW_ENTRIES = ROOT / "versions" / "2026-10" / "entries.json"
 EMAIL = re.compile(r"[\w.\-+]+@[\w.\-]+\.[A-Za-z]{2,}")
 PRIVATE = (
     "docs.google.com", "drive.google.com", "our connection", "point person",
@@ -66,7 +69,11 @@ def public_url(value, label):
 
 def main():
     entries = json.loads((ATLAS / "entries.json").read_text())
-    review = json.loads((ROOT / "review-2026-10" / "entries.json").read_text())
+    review = json.loads(REVIEW_ENTRIES.read_text())
+    latest_entries = json.loads((LATEST / "entries.json").read_text())
+    require(latest_entries == entries, "root latest entries.json must match versions/2026-12")
+    require((ROOT / "data" / "entries.json").read_text() == (ATLAS / "entries.json").read_text(),
+            "data/entries.json master must match the December atlas")
     require(len(entries) == 698, "expected 698 entries")
     require(len({e["slug"] for e in entries}) == 698, "duplicate slug")
     review_slugs = {e["slug"] for e in review}

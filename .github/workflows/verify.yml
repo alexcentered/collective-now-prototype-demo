@@ -1,0 +1,41 @@
+name: verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify versioning layout and redirects
+        run: python3 scripts/verify_versions.py
+
+      - name: Verify December atlas contracts
+        run: python3 scripts/verify_atlas_2026_12.py
+
+      - name: Verify frozen October review and original snapshot
+        run: python3 scripts/verify_handoff.py
+
+      - name: Syntax-check JavaScript
+        run: |
+          node --check app.js
+          node --check versions/2026-12/app.js
+          node --check versions/2026-10/app.js
+          node --check versions/2026-10-15/app.js

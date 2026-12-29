@@ -67,7 +67,7 @@
     const box = el('div', `card-art ${entry.imageKind === 'logo' ? 'logo' : ''}`);
     const fallback = el('span','art-fallback',entry.name.split(/\s+/).slice(0,2).map(x => x[0]).join('').toUpperCase());
     box.append(fallback);
-    const imageUrl=(state.artwork[entry.slug] || '').replace('./assets/','../assets/') || entry.imageUrl;
+    const imageUrl=(state.artwork[entry.slug] || '').replace('./assets/','./assets/') || entry.imageUrl;
     if (imageUrl) {
       const img = el('img');
       img.src = imageUrl;
@@ -261,7 +261,7 @@
     $('detail').append(link('← Directory','#/directory','back-link'));
     const heading=el('div','detail-heading');
     const headingText=el('div');headingText.append(el('p','eyebrow',singular[entry.kind]||entry.kind),el('h1','',entry.name));heading.append(headingText);
-    const imageUrl=(state.artwork[entry.slug] || '').replace('./assets/','../assets/') || entry.imageUrl;
+    const imageUrl=(state.artwork[entry.slug] || '').replace('./assets/','./assets/') || entry.imageUrl;
     if (imageUrl) {const image=el('img','detail-art');image.src=imageUrl;image.alt=`${entry.name} image`;image.loading='lazy';image.referrerPolicy='no-referrer';image.addEventListener('error',()=>image.remove());heading.append(image);}
     $('detail').append(heading);
     $('detail').append(el('p','source-badges','Sources: '+(entry.sources||[]).map(s=>sourceLabels[s]).join(' · ')));
@@ -306,7 +306,7 @@
     setup();
     $('result-count').textContent='Loading…';
     try {
-      const [response, artworkResponse]=await Promise.all([fetch('./entries.json',{cache:'no-store'}),fetch('../assets/manifest.json',{cache:'no-store'})]);
+      const [response, artworkResponse]=await Promise.all([fetch('./entries.json',{cache:'no-store'}),fetch('./assets/manifest.json',{cache:'no-store'})]);
       if(!response.ok)throw Error(`Data request failed (${response.status})`);
       state.entries=await response.json();
       if(artworkResponse.ok)state.artwork=await artworkResponse.json();

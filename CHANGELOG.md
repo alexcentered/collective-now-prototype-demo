@@ -1,0 +1,27 @@
+# Changelog
+
+All notable public atlas releases for Collective Now are listed here. Dated folders under `versions/` are frozen after publish.
+
+## 2026-12 — December atlas
+
+- **Date:** 2026-12-28
+- **Entries:** 698
+- **Path:** [`versions/2026-12/`](versions/2026-12/) (also served as latest at `/`)
+- Merged the October review (670) with 28 December community submissions
+- Audit fixes: readable logos, dark map, monochrome chrome, schema v2, synonym search, compact fold layout
+- Boot hardening so optional `synonyms.json` failures cannot blank the directory
+
+## 2026-10 — October review
+
+- **Date:** 2026-10-31
+- **Entries:** 670
+- **Path:** [`versions/2026-10/`](versions/2026-10/)
+- Merged-source taxonomy review with provisional domains/lenses
+- In focus election resources and shared artwork manifest
+
+## 2026-10-15 — Original website snapshot
+
+- **Date:** 2026-10-15
+- **Entries:** 367
+- **Path:** [`versions/2026-10-15/`](versions/2026-10-15/)
+- First published public directory snapshot from git history (`0732e2b`, with the approved Region-before-State filter order)

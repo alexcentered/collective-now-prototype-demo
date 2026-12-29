@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="description" content="Collective Now atlas release archive.">
+  <title>Versions — Collective Now</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css">
+  <style>
+    .versions-page { padding: 28px 0 48px; }
+    .versions-page h1 { margin: 0 0 10px; font-size: clamp(1.6rem, 3vw, 2.2rem); max-width: none; }
+    .versions-lead { color: var(--muted); max-width: 60ch; margin: 0 0 28px; }
+    .version-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+    .version-card {
+      display: grid; gap: 8px; padding: 16px 18px; border: 1px solid var(--line);
+      background: var(--bg-2); text-decoration: none; color: inherit;
+      transition: border-color 140ms ease;
+    }
+    .version-card:hover { border-color: var(--fg); }
+    .version-card.is-latest { box-shadow: inset 3px 0 0 var(--fg); }
+    .version-card h2 { margin: 0; font-size: 1.15rem; }
+    .version-meta {
+      margin: 0; font: 12px/1.4 "Geist Mono", monospace; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--muted);
+    }
+    .version-summary { margin: 0; color: var(--muted); }
+    .version-path { margin: 0; font: 12px/1.4 "Geist Mono", monospace; color: var(--muted); }
+    .back-row { margin-bottom: 18px; }
+    .back-row a { color: var(--fg); }
+  </style>
+  <script>
+    (function () {
+      var saved = localStorage.getItem('cn-theme');
+      var theme = saved || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+</head>
+<body>
+  <div class="shell">
+    <header class="top">
+      <a class="brand" href="../">
+        <span class="mark" aria-hidden="true">CN</span>
+        <span>Collective Now</span>
+      </a>
+      <button type="button" id="theme" class="theme" aria-label="Use light theme" aria-pressed="false">Light</button>
+      <nav aria-label="Atlas">
+        <a href="../">Latest</a>
+        <a href="./" aria-current="page">Versions</a>
+      </nav>
+    </header>
+    <main class="versions-page" id="main" tabindex="-1">
+      <p class="back-row"><a href="../">← Latest atlas</a></p>
+      <p class="kicker">Release archive</p>
+      <h1>Versions</h1>
+      <p class="versions-lead">Dated releases are frozen after publish. The site root always points at the newest atlas. Older URLs redirect here with query strings and hash routes preserved.</p>
+      <ul class="version-list" id="version-list">
+        <li>Loading versions…</li>
+      </ul>
+    </main>
+    <footer>
+      <div class="footer-meta">
+        <span>Collective Now atlas</span>
+        <span>Public resources only · Frozen releases are not edited</span>
+      </div>
+    </footer>
+  </div>
+  <script>
+    (function () {
+      var themeBtn = document.getElementById('theme');
+      function applyTheme(theme) {
+        document.documentElement.dataset.theme = theme;
+        localStorage.setItem('cn-theme', theme);
+        var light = theme === 'light';
+        themeBtn.textContent = light ? 'Dark' : 'Light';
+        themeBtn.setAttribute('aria-label', light ? 'Use dark theme' : 'Use light theme');
+        themeBtn.setAttribute('aria-pressed', String(light));
+      }
+      applyTheme(document.documentElement.dataset.theme || 'dark');
+      themeBtn.addEventListener('click', function () {
+        applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+      });
+
+      fetch('./versions.json', { cache: 'no-cache' })
+        .then(function (r) { if (!r.ok) throw new Error('versions.json HTTP ' + r.status); return r.json(); })
+        .then(function (data) {
+          var latest = data.latest;
+          var list = document.getElementById('version-list');
+          list.replaceChildren();
+          (data.versions || []).forEach(function (item) {
+            var li = document.createElement('li');
+            var a = document.createElement('a');
+            a.className = 'version-card' + (item.id === latest ? ' is-latest' : '');
+            a.href = './' + item.id + '/';
+            var meta = document.createElement('p');
+            meta.className = 'version-meta';
+            meta.textContent = item.date + ' · ' + item.entries + ' entries' + (item.id === latest ? ' · latest' : ' · frozen');
+            var h = document.createElement('h2');
+            h.textContent = item.title;
+            var summary = document.createElement('p');
+            summary.className = 'version-summary';
+            summary.textContent = item.summary;
+            var path = document.createElement('p');
+            path.className = 'version-path';
+            path.textContent = '/' + item.path;
+            a.append(meta, h, summary, path);
+            li.append(a);
+            list.append(li);
+          });
+        })
+        .catch(function (err) {
+          console.error('Versions list failed to load:', err);
+          document.getElementById('version-list').innerHTML = '<li class="empty">Versions catalog could not be loaded.</li>';
+        });
+    })();
+  </script>
+</body>
+</html>

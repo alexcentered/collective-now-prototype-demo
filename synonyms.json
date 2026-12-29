@@ -1,0 +1,51 @@
+{
+  "wellness coach": [
+    "wellness coaching",
+    "healing",
+    "healthcare",
+    "care",
+    "Health, Care & Healing"
+  ],
+  "wellness": [
+    "wellness coaching",
+    "healing",
+    "healthcare",
+    "care"
+  ],
+  "healthcare": [
+    "healthcare",
+    "healing",
+    "Health, Care & Healing",
+    "Health Equity",
+    "clinic"
+  ],
+  "healing": [
+    "healing",
+    "wellness coaching",
+    "healthcare",
+    "Health, Care & Healing",
+    "reiki"
+  ],
+  "reiki": [
+    "healing",
+    "wellness coaching",
+    "Health, Care & Healing"
+  ],
+  "coach": [
+    "wellness coaching",
+    "healing"
+  ],
+  "mutual aid": [
+    "mutual aid",
+    "rapid response",
+    "care"
+  ],
+  "shelter": [
+    "shelter",
+    "housing"
+  ],
+  "generator": [
+    "generator",
+    "disaster response"
+  ]
+}
