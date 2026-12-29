@@ -8,6 +8,8 @@ All notable public atlas releases for Collective Now are listed here. Dated fold
 - **Master data:** [`data/`](data/) feeds the live site at `/`
 - Adds Kartemquin Films (community submission) plus 99 Social Good Fund fiscally sponsored projects
 - Public `fiscalSponsor` field with monochrome SGF badge, filter, and search (also applied to People's Hub, The Platform of Hope, and California Public Banking Alliance)
+- Pin the top nav, search/lens toolbar, and filter panel so they stay in place while scrolling the directory
+- Keep the mobile pinned stack shorter: one-row lenses, and an open Filters panel that scrolls with the page instead of covering the cards
 - Does **not** cut a new frozen `versions/` folder yet — retarget and freeze after the versioning PR lands on `main`
 
 ## 2026-12 — December atlas
